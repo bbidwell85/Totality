@@ -97,6 +97,11 @@ musicbrainz_api_token: 'musicbrainz_api_token',
   web_access_session_timeout: 'web_access_session_timeout',
   web_access_https: 'web_access_https',
   web_access_ip_allowlist: 'web_access_ip_allowlist',
+  web_sessions: 'web_sessions',
+
+  // Internal state keys
+  release_alert_sent_ids: 'release_alert_sent_ids',
+  collection_analysis_incomplete: 'collection_analysis_incomplete',
 } as const
 
 export type SettingKey = typeof SETTING_KEYS[keyof typeof SETTING_KEYS]

@@ -306,7 +306,7 @@ export function registerDatabaseHandlers() {
 
   ipcMain.handle('db:getStorageAnalytics', async (_event, sourceId?: unknown) => {
     try {
-      const validSourceId = sourceId && typeof sourceId === 'string' ? sourceId : undefined
+      const validSourceId = sourceId !== undefined ? validateInput(OptionalSourceIdSchema, sourceId, 'db:getStorageAnalytics') : undefined
       return db.getStorageAnalytics(validSourceId)
     } catch (error) {
       console.error('Error getting storage analytics:', error)
@@ -316,7 +316,7 @@ export function registerDatabaseHandlers() {
 
   ipcMain.handle('db:getDuplicateMedia', async (_event, sourceId?: unknown) => {
     try {
-      const validSourceId = sourceId && typeof sourceId === 'string' ? sourceId : undefined
+      const validSourceId = sourceId !== undefined ? validateInput(OptionalSourceIdSchema, sourceId, 'db:getDuplicateMedia') : undefined
       return db.getDuplicateMedia(validSourceId)
     } catch (error) {
       console.error('Error getting duplicate media:', error)
@@ -336,7 +336,7 @@ export function registerDatabaseHandlers() {
   ipcMain.handle('db:getRecentlyUpgraded', async (_event, days?: unknown, sourceId?: unknown) => {
     try {
       const validDays = days !== undefined ? validateInput(z.number().int().min(1).max(365), days, 'db:getRecentlyUpgraded') : 30
-      const validSourceId = sourceId && typeof sourceId === 'string' ? sourceId : undefined
+      const validSourceId = sourceId !== undefined ? validateInput(OptionalSourceIdSchema, sourceId, 'sourceId') : undefined
       return db.getRecentlyUpgraded(validDays, validSourceId)
     } catch (error) {
       console.error('Error getting recently upgraded items:', error)
@@ -361,8 +361,8 @@ export function registerDatabaseHandlers() {
 
   ipcMain.handle('person:getCompleteness', async (_event, personType?: unknown, sourceId?: unknown) => {
     try {
-      const validType = personType ? validateInput(z.enum(['director', 'actor']), personType, 'person:getCompleteness') : undefined
-      const validSourceId = sourceId && typeof sourceId === 'string' ? sourceId : undefined
+      const validType = personType ? validateInput(z.enum(['director', 'actor', 'writer', 'composer', 'cinematographer', 'editor']), personType, 'person:getCompleteness') : undefined
+      const validSourceId = sourceId !== undefined ? validateInput(OptionalSourceIdSchema, sourceId, 'sourceId') : undefined
       return db.getPersonCompleteness(validType, validSourceId)
     } catch (error) {
       console.error('Error getting person completeness:', error)

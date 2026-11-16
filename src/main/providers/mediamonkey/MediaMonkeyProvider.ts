@@ -274,6 +274,7 @@ export class MediaMonkeyProvider implements MediaProvider {
 
       db.startBatch()
 
+      try {
       for (const artistRow of artists) {
         if (this.musicScanCancelled) {
           result.cancelled = true
@@ -368,7 +369,9 @@ export class MediaMonkeyProvider implements MediaProvider {
         }
       }
 
-      await db.endBatch()
+      } finally {
+        await db.endBatch()
+      }
 
       this.closeDatabase()
 

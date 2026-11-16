@@ -1,7 +1,7 @@
 import { ipcMain, BrowserWindow } from 'electron'
 import { getQualityAnalyzer } from '../services/QualityAnalyzer'
 import { getDatabase } from '../database/getDatabase'
-import { validateInput, PositiveIntSchema } from '../validation/schemas'
+import { validateInput, PositiveIntSchema, OptionalSourceIdSchema } from '../validation/schemas'
 import { safeSend } from './utils/safeSend'
 import { getWishlistCompletionService } from '../services/WishlistCompletionService'
 
@@ -53,7 +53,7 @@ export function registerQualityHandlers() {
 
   ipcMain.handle('quality:getDistribution', async (_event, sourceId?: unknown) => {
     try {
-      const validSourceId = sourceId && typeof sourceId === 'string' ? sourceId : undefined
+      const validSourceId = sourceId !== undefined ? validateInput(OptionalSourceIdSchema, sourceId, 'quality:getDistribution') : undefined
       return analyzer.getQualityDistribution(validSourceId)
     } catch (error) {
       console.error('Error getting quality distribution:', error)

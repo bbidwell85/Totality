@@ -28,6 +28,7 @@ const SENSITIVE_SETTINGS_KEYS = [
   'tmdb_api_key',
   'musicbrainz_api_token',
   'web_access_pin',
+  'web_sessions',
 ]
 
 // Prefix to identify encrypted values

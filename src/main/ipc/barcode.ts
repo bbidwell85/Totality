@@ -3,7 +3,7 @@ import { getBarcodeLookupService } from '../services/BarcodeLookupService'
 import type { BarcodeResult } from '../services/BarcodeLookupService'
 import { getDatabase } from '../database/getDatabase'
 import { validateInput } from '../validation/schemas'
-import { z } from 'zod/v4'
+import { z } from 'zod'
 
 const BarcodeSchema = z.string().min(8).max(20).regex(/^\d+$/)
 

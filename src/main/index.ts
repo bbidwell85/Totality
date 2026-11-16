@@ -146,6 +146,7 @@ process.env.VITE_PUBLIC = VITE_PUBLIC
 let win: BrowserWindow | null = null
 let tray: Tray | null = null
 let isQuitting = false
+let trayUpdateInterval: ReturnType<typeof setInterval> | null = null
 const VITE_DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL']
 
 function createWindow() {
@@ -348,6 +349,12 @@ app.on('before-quit', async (event) => {
   if (isClosing) return
   event.preventDefault()
   isClosing = true
+
+  // Clear tray update interval
+  if (trayUpdateInterval) {
+    clearInterval(trayUpdateInterval)
+    trayUpdateInterval = null
+  }
 
   // Stop web server
   const { getWebServerService } = await import('./services/WebServerService')
@@ -585,7 +592,7 @@ app.whenReady().then(async () => {
 
     // Update tray menu when task queue state changes or periodically during scans
     taskQueueService.onStateChange(() => updateTrayMenu())
-    setInterval(() => updateTrayMenu(), 30000)
+    trayUpdateInterval = setInterval(() => updateTrayMenu(), 30000)
 
   } catch (error) {
     console.error('Failed to initialize app:', error)

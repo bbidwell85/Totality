@@ -374,12 +374,12 @@ describe('RPC rate limiting', () => {
 describe('protected settings', () => {
   const PROTECTED_SETTINGS = new Set([
     'web_access_pin', 'web_access_enabled', 'web_access_port',
-    'web_access_session_timeout', 'gemini_api_key', 'tmdb_api_key',
+    'web_access_session_timeout', 'tmdb_api_key',
     'musicbrainz_api_token', 'plex_token', 'web_access_ip_allowlist',
   ])
 
   const WEB_SENSITIVE_SETTINGS = new Set([
-    'plex_token', 'tmdb_api_key', 'gemini_api_key',
+    'plex_token', 'tmdb_api_key',
     'musicbrainz_api_token', 'web_access_pin',
     'web_access_enabled', 'web_access_port', 'web_access_session_timeout',
   ])
@@ -387,7 +387,7 @@ describe('protected settings', () => {
   it('blocks modification of all protected settings', () => {
     const protectedKeys = [
       'web_access_pin', 'web_access_enabled', 'web_access_port',
-      'gemini_api_key', 'tmdb_api_key', 'plex_token',
+      'tmdb_api_key', 'plex_token',
     ]
     for (const key of protectedKeys) {
       expect(PROTECTED_SETTINGS.has(key)).toBe(true)
@@ -396,7 +396,7 @@ describe('protected settings', () => {
 
   it('marks sensitive settings for read masking', () => {
     const sensitiveKeys = [
-      'plex_token', 'tmdb_api_key', 'gemini_api_key',
+      'plex_token', 'tmdb_api_key',
       'web_access_pin',
     ]
     for (const key of sensitiveKeys) {

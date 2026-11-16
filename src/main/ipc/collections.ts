@@ -74,7 +74,7 @@ export function registerCollectionHandlers() {
   // Get collection stats
   ipcMain.handle('collections:getStats', async (_event, sourceId?: unknown) => {
     try {
-      const validSourceId = sourceId && typeof sourceId === 'string' ? sourceId : undefined
+      const validSourceId = sourceId !== undefined ? validateInput(OptionalSourceIdSchema, sourceId, 'collections:getStats') : undefined
       return service.getStats(validSourceId)
     } catch (error) {
       console.error('Error getting collection stats:', error)

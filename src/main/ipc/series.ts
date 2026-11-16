@@ -123,7 +123,7 @@ export function registerSeriesHandlers() {
   ipcMain.handle('series:getStats', async (_event, sourceId?: unknown) => {
     try {
       const db = getDatabase()
-      const validSourceId = sourceId && typeof sourceId === 'string' ? sourceId : undefined
+      const validSourceId = sourceId !== undefined ? validateInput(OptionalSourceIdSchema, sourceId, 'series:getStats') : undefined
       return db.getSeriesCompletenessStats(validSourceId)
     } catch (error) {
       console.error('Error getting series stats:', error)

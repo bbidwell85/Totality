@@ -186,6 +186,13 @@ export function TopBar({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [onOpenSettings, onToggleCompleteness, onToggleWishlist, onToggleMoodSync, onToggleTaskQueue, showCompletenessPanel, showWishlistPanel, showMoodSyncPanel, showTaskQueuePanel])
 
+  // Clear search debounce on unmount
+  useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
+    }
+  }, [])
+
   // Debounced search
   const performSearch = useCallback(async (query: string) => {
     if (!query || query.length < 2) {

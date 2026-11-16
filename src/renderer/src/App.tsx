@@ -108,9 +108,10 @@ const [showMoodSyncPanel, setShowMoodSyncPanel] = useState(false)
     if (!hasSignaledReady.current && !isLoading) {
       hasSignaledReady.current = true
       // Small delay to ensure content is painted
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         window.electronAPI.appReady()
       }, 50)
+      return () => clearTimeout(timer)
     }
   }, [isLoading])
 
