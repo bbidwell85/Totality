@@ -7,7 +7,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useToast } from '../../contexts/ToastContext'
 import { FixedSizeList as VirtualList, VariableSizeList } from 'react-window'
-import { Sparkles, Library, ListChecks, Tv, Film, Music, Disc3, CircleFadingArrowUp, ChevronDown, Plus, EyeOff, HardDrive, BarChart3, Users, Search, Loader2, X, ArrowUpDown, Star } from 'lucide-react'
+import { Sparkles, Library, ListChecks, Tv, Film, Music, Disc3, CircleFadingArrowUp, ChevronDown, Plus, EyeOff, HardDrive, BarChart3, Users, Search, Loader2, X, ArrowUpDown, Star, WifiOff, RefreshCw } from 'lucide-react'
 import { AddToWishlistButton } from '../wishlist/AddToWishlistButton'
 import { MediaDetails } from '../library/MediaDetails'
 import { useSources } from '../../contexts/SourceContext'
@@ -215,8 +215,10 @@ export function Dashboard({
       // Filter by active source if one is selected
       const sourceId = activeSourceId || undefined
 
+      let failCount = 0
       const val = <T,>(r: PromiseSettledResult<T>, fallback: T): T => {
         if (r.status === 'fulfilled') return r.value
+        failCount++
         const msg = r.reason instanceof Error ? r.reason.message : String(r.reason)
         console.warn('[Dashboard] IPC call failed, using fallback:', msg)
         return fallback
@@ -412,6 +414,11 @@ export function Dashboard({
       setSeriesStatsData(val(tier3[5], null) as typeof _seriesStatsData)
       setQualityDistribution(val(tier3[6], null) as typeof qualityDistribution)
       setWishlistCounts(val(tier3[7], { missing: 0, upgrade: 0, active: 0, completed: 0, total: 0 }) as typeof wishlistCounts)
+
+      // If most IPC calls failed, show connection error instead of misleading "all caught up"
+      if (failCount >= 5) {
+        setError('Unable to connect to your media sources. Check your network connection.')
+      }
     } catch (err) {
       console.error('Failed to load dashboard data:', err)
       setError('Failed to load dashboard data. Please try again.')
@@ -1421,9 +1428,11 @@ export function Dashboard({
           bottom: isMobile ? '80px' : '16px'
         }}
       >
-        <div className="text-destructive mb-4">{error}</div>
-        <Button onClick={loadDashboardData} size="sm">
-          Try again
+        <WifiOff className="w-16 h-16 text-muted-foreground/50 mb-4" />
+        <h2 className="text-h3 font-medium mb-2">Connection issue</h2>
+        <p className="text-muted-foreground max-w-md mb-6">{error}</p>
+        <Button onClick={loadDashboardData} size="sm" icon={<RefreshCw className="w-4 h-4" />}>
+          Reconnect
         </Button>
       </div>
     )
