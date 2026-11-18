@@ -392,7 +392,7 @@ export function Dashboard({
         window.electronAPI.getDuplicateMedia(sourceId),
         window.electronAPI.getRecentlyUpgraded(30, sourceId),
         window.electronAPI.getStorageAnalytics(sourceId),
-        window.electronAPI.personGetCompleteness(undefined, sourceId),
+        window.electronAPI.personGetCompleteness(undefined, undefined),
         window.electronAPI.collectionsGetStats(sourceId),
         window.electronAPI.seriesGetStats(sourceId),
         window.electronAPI.qualityGetDistribution(sourceId),
@@ -1998,7 +1998,6 @@ export function Dashboard({
                                     )}
                                     <div className="flex-1 min-w-0">
                                       <div className="text-caption font-medium truncate">{person.name}</div>
-                                      <div className="text-caption text-muted-foreground">{roles.map(r => roleLabels[r] || r).join(' · ')}</div>
                                     </div>
                                     {isAdding ? (
                                       <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground shrink-0" />
@@ -2006,11 +2005,11 @@ export function Dashboard({
                                       <div className="flex gap-1 shrink-0 flex-wrap justify-end">
                                         {roles.map(role => (
                                           trackedRoles.includes(role) ? (
-                                            <span key={role} className="px-1.5 py-0.5 text-caption text-muted-foreground/40">{roleLabels[role] || role} ✓</span>
+                                            <span key={role} className="px-1.5 py-0.5 text-caption text-muted-foreground/40 bg-muted/30 rounded">{roleLabels[role] || role} ✓</span>
                                           ) : (
-                                            <button key={role} onClick={() => handleAddPerson(person.name, role as 'director' | 'actor')}
-                                              className="px-1.5 py-0.5 text-caption text-muted-foreground hover:text-foreground hover:bg-muted/50 rounded transition-colors"
-                                              title={`Track as ${role}`}>{roleLabels[role] || role}</button>
+                                            <button key={role} onClick={() => handleAddPerson(person.name, role)}
+                                              className="px-1.5 py-0.5 text-caption bg-foreground text-background rounded hover:opacity-80 transition-opacity cursor-pointer"
+                                              title={`Track as ${roleLabels[role] || role}`}>{roleLabels[role] || role}</button>
                                           )
                                         ))}
                                       </div>
