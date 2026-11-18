@@ -34,7 +34,7 @@
     </style>
     <script>
       function updateAppHeight() {
-        var full = window.innerHeight;
+        var full = window.screen.height;
         var vv = window.visualViewport ? window.visualViewport.height : window.innerHeight;
         // Use screen.height normally (full-screen coverage), but switch to
         // visualViewport.height when keyboard is open (significant height reduction)
