@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, memo, useRef } from 'react'
-import { Layers, RefreshCw, MoreVertical, Pencil, CircleFadingArrowUp, EyeOff, ArrowUpDown } from 'lucide-react'
+import { Layers, RefreshCw, MoreVertical, Pencil, CircleFadingArrowUp, EyeOff, ArrowUpDown, Check } from 'lucide-react'
 import { AnimatedNumber } from '../ui/AnimatedNumber'
 import type { MovieSortBy } from './hooks/useMoviePagination'
 import { MoviePlaceholder } from '../ui/MediaPlaceholders'
@@ -410,8 +410,15 @@ const CollectionCard = memo(({ collection, onClick }: { collection: MovieCollect
           </div>
         )}
         {/* Collection badge — flush to poster edge */}
-        <div className="absolute bottom-0 right-0 z-10 bg-foreground text-background text-caption font-semibold px-1.5 py-0.5 rounded-tl-lg flex items-center gap-1">
-          <Layers className="w-3 h-3" />
+        <div className={`absolute bottom-0 right-0 z-10 text-caption font-semibold px-1.5 py-0.5 rounded-tl-lg flex items-center gap-1 ${
+          collection.owned_movies >= collection.total_movies
+            ? 'bg-green-600 text-white'
+            : 'bg-foreground text-background'
+        }`}>
+          {collection.owned_movies >= collection.total_movies
+            ? <Check className="w-3 h-3" strokeWidth={3} />
+            : <Layers className="w-3 h-3" />
+          }
           {collection.owned_movies}/{collection.total_movies}
         </div>
       </div>
@@ -601,7 +608,8 @@ const MovieCard = memo(({ movie, onClick, collectionData, showSourceBadge, onFix
         {/* Quality Upgrade Badge — flush to poster edge */}
         {needsUpgrade && (
           <div className="absolute bottom-0 left-0 z-10 bg-destructive text-white text-caption font-semibold px-1.5 py-0.5 rounded-tr-lg flex items-center gap-1" title="Quality upgrade recommended">
-            <CircleFadingArrowUp className="w-3.5 h-3.5" />
+            <CircleFadingArrowUp className="w-3 h-3" />
+            Upgrade
           </div>
         )}
 
@@ -632,7 +640,7 @@ const MovieCard = memo(({ movie, onClick, collectionData, showSourceBadge, onFix
           {collectionData && (
             <div
               className={`text-caption font-semibold px-2 py-1 rounded shadow-md flex items-center gap-1 ${
-                collectionData.completeness_percentage === 100
+                collectionData.completeness_percentage >= 100
                   ? 'bg-green-500 text-white'
                   : 'bg-foreground text-background border border-border'
               }`}
@@ -727,8 +735,14 @@ const MovieListItem = memo(({ movie, onClick, showSourceBadge, collectionData, o
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-muted/50"><MoviePlaceholder className="w-8 h-8 text-muted-foreground" /></div>
         )}
+        {/* Upgrade badge — flush to poster edge */}
+        {needsUpgrade && (
+          <div className="absolute bottom-0 left-0 z-10 bg-destructive text-white text-caption font-semibold px-1.5 py-0.5 rounded-tr-lg flex items-center gap-1" title="Quality upgrade recommended">
+            <CircleFadingArrowUp className="w-3 h-3" />
+          </div>
+        )}
         {/* Source badge for list view */}
-        {showSourceBadge && movie.source_type && (
+        {showSourceBadge && movie.source_type && !needsUpgrade && (
           <div
             className={`absolute bottom-0 right-0 ${providerColors[movie.source_type] || 'bg-gray-500'} text-white text-caption font-semibold px-1 py-0.5 rounded`}
           >
@@ -747,14 +761,15 @@ const MovieListItem = memo(({ movie, onClick, showSourceBadge, collectionData, o
             {movie.audio_channels ? ` • ${movie.audio_channels}.0 Audio` : ''}
             {movie.version_count && movie.version_count > 1 && ` • ${movie.version_count} versions`}
           </span>
-          {needsUpgrade && (
-            <>
-              <span>•</span>
-              <span title="Quality upgrade recommended"><CircleFadingArrowUp className="w-4 h-4 text-destructive shrink-0" /></span>
-            </>
-          )}
           {collectionData && (
-            <span className="px-2 py-0.5 text-caption font-medium bg-foreground text-background rounded flex items-center gap-1 ml-1">
+            <span className={`px-2 py-0.5 text-caption font-medium rounded flex items-center gap-1 ml-1 ${
+              collectionData.completeness_percentage >= 100
+                ? 'bg-green-600 text-white'
+                : 'bg-foreground text-background'
+            }`}>
+              {collectionData.completeness_percentage >= 100 && (
+                <Check className="w-3 h-3" strokeWidth={3} />
+              )}
               <Layers className="w-3 h-3" />
               {collectionData.owned_movies}/{collectionData.total_movies}
             </span>

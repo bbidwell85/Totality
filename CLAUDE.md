@@ -100,7 +100,6 @@ Services use singleton pattern via `getXxxService()` getter functions (see Singl
 - **BetterSQLiteService** (`getDatabase()`): SQLite via better-sqlite3 with typed `DatabaseServiceInterface`. Sole database backend — sql.js was removed.
 - **SourceManager** (`getSourceManager()`): Orchestrates all provider lifecycles, scanning, connection testing
 - **QualityAnalyzer** (`getQualityAnalyzer()`): Tier-based scoring with codec efficiency multipliers
-- **GeminiService** (`getGeminiService()`): Sync constructor (async init causes race condition). See AI Chat & Analysis.
 - **LoggingService** (`getLoggingService()`): Intercepts console globally, sanitizes sensitive data, verbose mode via `verbose()` method
 - **TaskQueueService** (`getTaskQueueService()`): Background task queue — runs quality analysis after music scans
 
@@ -174,7 +173,6 @@ registerMonitoringHandlers()
 registerTaskQueueHandlers()
 registerLoggingHandlers()
 registerAutoUpdateHandlers()
-registerGeminiHandlers()
 registerNotificationHandlers()
 registerMoodHandlers()
 ```
@@ -204,7 +202,7 @@ const result = await window.electronAPI.namespaceMethod(args)
 // Renderer: window.electronAPI.onEventName(callback)
 ```
 
-Events: `sources:scanProgress`, `quality:analysisProgress`, `series:progress`, `collections:progress`, `music:scanProgress`, `music:qualityProgress`, `music:completenessProgress`, `monitoring:statusChanged`, `taskQueue:updated`, `library:updated`, `logging:entry`, `settings:changed`, `scan:completed`, `ai:toolUse`, `ai:chatStreamDelta`, `ai:chatStreamComplete`, `ai:analysisStreamDelta`, `ai:analysisStreamComplete`, `mood:syncProgress`
+Events: `sources:scanProgress`, `quality:analysisProgress`, `series:progress`, `collections:progress`, `music:scanProgress`, `music:qualityProgress`, `music:completenessProgress`, `monitoring:statusChanged`, `taskQueue:updated`, `library:updated`, `logging:entry`, `settings:changed`, `scan:completed`, `mood:syncProgress`
 
 **Settings Change Events**: When a setting is updated via `setSetting()`, the main process emits `settings:changed` with `{ key, hasValue }`. Renderer components that depend on settings (e.g., Dashboard, MediaBrowser) listen via `window.electronAPI.onSettingsChanged()` to live-update without requiring a page reload. When reading settings in these handlers, always fetch fresh values from the API rather than relying on React state (which may be stale due to batched updates).
 
@@ -368,24 +366,6 @@ All setting keys are defined in `src/shared/settingKeys.ts` as `SETTING_KEYS` �
 - Sanitizes sensitive data (tokens, passwords, API keys) from log output
 - **Verbose mode**: `getLoggingService().verbose(source, message, details?)` — persisted to DB (`verbose_logging_enabled`), zero overhead when disabled
 - **File logging**: Daily rotation to `%APPDATA%\totality\logs\`, configurable min level and retention. Settings: `file_logging_enabled`, `file_logging_min_level`, `log_retention_days`
-
-### AI Chat & Analysis (Gemini)
-
-**Model:** Google Gemini `gemini-2.5-flash` via `@google/genai` SDK (free tier: 10 RPM, 250 RPD)
-
-**Architecture:**
-- **GeminiService** (`src/main/services/GeminiService.ts`): Sync constructor reads API key from DB (async causes race condition). `sendMessageWithTools()` runs agentic tool-use loop (max 10 rounds).
-- **GeminiTools** (`src/main/services/GeminiTools.ts`): 33 tool definitions + `executeTool()` dispatcher for library queries, TMDB search, wishlist management, mood tags, notifications.
-- **GeminiAnalysisService** (`src/main/services/GeminiAnalysisService.ts`): 6 streaming report generators (quality, upgrades, completeness, wishlist, storage optimization, music quality). Gathers data upfront (not agentic).
-- **System Prompts** (`src/main/services/ai-system-prompts.ts`): Chat prompt has film/TV/music enthusiast personality.
-
-**Critical Gotchas:**
-- `.text` and `.functionCalls` are **getter properties**, NOT methods — don't use `()`
-- Rate limit errors must be **returned** (not thrown) from IPC handlers — thrown errors lose custom properties during Electron IPC serialization
-- Rate limit detection: checks both HTTP 429 and `RESOURCE_EXHAUSTED`. SDK auto-retries 429s up to 2 times before throwing.
-- API key stored encrypted (`gemini_api_key`), refreshed on `settings:changed` event
-- View context injected as `[Viewing: movies library]` prefix into last user message before sending to Gemini
-- Chat history bounded to 20 messages; `compact()` strips null/undefined from tool responses
 
 ## Code Style
 
@@ -581,9 +561,9 @@ Uses **better-sqlite3** with WAL mode — native SQLite, synchronous writes, dur
 
 ### Adding a React Component
 
-Components in `src/renderer/src/components/` organized by domain: `dashboard/`, `library/`, `sources/`, `settings/`, `ui/`, `onboarding/`, `wishlist/`, `chat/`, `mood/`.
+Components in `src/renderer/src/components/` organized by domain: `dashboard/`, `library/`, `sources/`, `settings/`, `ui/`, `onboarding/`, `wishlist/`, `mood/`.
 
-**Side Panel Pattern**: All 5 slide-out panels (WishlistPanel, ChatPanel, CompletenessPanel, MoodSyncPanel, TaskQueuePanel) use backdrop scrims (`bg-black/40 z-[45]`) with panels at `z-[46]`. Click scrim to close. Sidebar (`z-40`) is covered by scrim. TopBar (`z-100`) stays above. Panels share consistent header style: `px-4 py-3`, `text-sm font-semibold` title, `w-4 h-4 text-muted-foreground` icon, `hover:bg-muted/50` close button with `focus:ring-2`.
+**Side Panel Pattern**: All 4 slide-out panels (WishlistPanel, CompletenessPanel, MoodSyncPanel, TaskQueuePanel) use backdrop scrims (`bg-black/40 z-[45]`) with panels at `z-[46]`. Click scrim to close. Sidebar (`z-40`) is covered by scrim. TopBar (`z-100`) stays above. Panels share consistent header style: `px-4 py-3`, `text-sm font-semibold` title, `w-4 h-4 text-muted-foreground` icon, `hover:bg-muted/50` close button with `focus:ring-2`.
 
 **Library view structure** (`src/renderer/src/components/library/`):
 - `MediaBrowser.tsx`: Main container — manages state, data loading, tab switching, and the completeness panel
@@ -629,7 +609,7 @@ Sensitive credentials are encrypted at rest using Electron's `safeStorage` API, 
 - `token`, `accessToken`, `apiKey`, `password`, `secret`
 
 **Encrypted settings:**
-- `plex_token`, `tmdb_api_key`, `musicbrainz_api_token`, `gemini_api_key`
+- `plex_token`, `tmdb_api_key`, `musicbrainz_api_token`, `web_access_pin`, `web_sessions`
 
 **How it works:**
 1. On database initialization, existing plain-text credentials are automatically migrated to encrypted format
@@ -696,3 +676,79 @@ Tests are in `tests/unit/`, configured via `vitest.config.ts`. Coverage targets 
 - **Setup file** (`tests/setup.ts`): Mocks `electron` (app, ipcMain, safeStorage) globally
 - **Database tests**: Use sql.js via `tests/helpers/testDatabase.ts` adapter that mimics better-sqlite3 API. better-sqlite3 native module can't run in Vitest (compiled for Electron's Node ABI).
 - **Timeout**: 10 seconds per test
+
+## Audit Task
+
+When asked to audit the application, perform a systematic review across all layers. Use Explore subagents in parallel to cover multiple areas efficiently. For each issue found, report: file path, line number, severity (critical/high/medium/low), and a recommended fix.
+
+### 1. TypeScript & Runtime Errors
+- Run `npx tsc --noEmit` and fix any errors
+- Search for `as any`, `as unknown`, non-null assertions (`!`) that mask real type issues
+- Check for unhandled promise rejections (async calls without `.catch()` or try/catch)
+- Look for potential `undefined` access on optional properties without guards
+- Verify Zod schemas in `src/main/validation/schemas.ts` match actual IPC handler inputs
+
+### 2. Memory Leaks
+- **Event listeners**: Every `addEventListener`, `ipcRenderer.on`, `window.electronAPI.on*` must have a corresponding cleanup in `useEffect` return or `removeListener`
+- **Intervals/timeouts**: Every `setInterval`/`setTimeout` must be cleared on cleanup
+- **Growing collections**: Check Maps, Sets, arrays in singleton services that grow without bounds (e.g., caches without eviction, in-memory buffers without limits)
+- **Database connections**: Verify sql.js instances in `KodiLocalProvider` and `MediaMonkeyProvider` are properly closed after use
+- **Worker threads**: Verify FFprobe worker is terminated on app quit
+- **BrowserWindow references**: Check that services holding `mainWindow` references handle window destruction
+
+### 3. IPC Handler Correctness
+- Every channel in `src/preload/index.ts` has a matching handler registered in `src/main/ipc/`
+- Every handler in `src/main/ipc/` has a matching preload exposure and `ElectronAPI` type
+- All IPC channels in `src/shared/ipcChannelMap.ts` match actual preload registrations
+- Handlers validate inputs with Zod before use (check for raw `args` access without validation)
+- Error handling: thrown errors in handlers include useful messages (not swallowed silently)
+- Progress events (`win.webContents.send`) check window existence before sending
+
+### 4. Database Integrity
+- Schema in `src/main/database/schema.ts` matches what migrations produce
+- All `runMigrations()` steps in `BetterSQLiteService` are idempotent (safe to re-run)
+- Foreign key relationships are consistent (no orphan-creating delete paths)
+- `NOT NULL DEFAULT ''` columns: verify no code passes `null` to these columns
+- Batch mode: verify every `startBatch()` has a matching `endBatch()` (including error paths)
+- Upsert methods use post-lookup for IDs (not `lastInsertRowid` — see CLAUDE.md gotcha)
+
+### 5. Renderer State & UI
+- React `useEffect` dependencies are complete (no stale closures)
+- `useEffect` cleanup functions properly unsubscribe from all listeners registered in the effect
+- Virtualized lists (`react-window`): row height constants match actual rendered content
+- Pagination hooks: verify `startOffset` tracking and staleness detection work correctly
+- Settings reads in event handlers use fresh API calls (not stale React state)
+- Mobile-specific code paths work when `isMobile` is true (responsive breakpoints, touch handlers)
+- All UI follows `docs/SKILL.md` design system rules (no hardcoded colors, correct font classes, correct radius)
+
+### 6. Workflow & Feature Gaps
+- Scan flow: start → progress events → completion → auto-completeness → notification — verify each step
+- Deletion flow: source removal cleans up all associated data (see `deleteMediaSource` chain in CLAUDE.md)
+- Live monitoring: verify pause-during-scan works, polling intervals respect config, change detection triggers correct refresh type
+- Task queue: deduplication, depth limits, pause/resume, cancel — verify edge cases
+- Exclusions: dismiss/un-dismiss dispatches events, dashboard and library both recalculate
+- Settings persistence: all setting reads/writes use `SETTING_KEYS` constants (no bare strings)
+- Dead code: functions/components/IPC channels that are defined but never called
+
+### 7. Security
+- All user inputs validated before use (IPC handlers, web server endpoints)
+- Image proxy whitelist in `WebServerService` covers only expected domains
+- Credential encryption: sensitive keys listed in `CredentialEncryptionService` match all stored secrets
+- Web access: session auth, PIN validation, rate limiting, SSRF prevention on proxy
+- No `shell.openExternal` with user-controlled URLs without validation
+- CSP headers and Electron security settings (`contextIsolation`, `nodeIntegration`)
+
+### 8. Concurrency & Race Conditions
+- Scan concurrency guards: `hasActiveTask()` checks prevent concurrent writes to shared tables
+- Database batch mode is reentrant-safe (depth counting works correctly)
+- Settings change handlers: when multiple `settings:changed` events fire rapidly, handlers don't create inconsistent state
+- Auto-completeness after scans: verify it doesn't trigger infinite loops (see CLAUDE.md gotcha about `scannedAt`)
+- Singleton services: all use static `import` (never `require()` — see CLAUDE.md gotcha)
+
+### Output Format
+Group findings by category. For each issue:
+```
+**[SEVERITY]** `file/path.ts:123` — Brief description
+  → Recommended fix
+```
+Prioritize critical and high severity issues. End with a summary count by severity.

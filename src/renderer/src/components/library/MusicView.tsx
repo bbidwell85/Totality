@@ -2210,7 +2210,14 @@ const AlbumCard = memo(({ album, onClick, showArtist = true, showSourceBadge, on
 
         {/* Completeness badge — flush to poster edge */}
         {hasCompleteness && (
-          <div className="absolute bottom-0 right-0 z-10 bg-foreground text-background text-caption font-semibold px-1.5 py-0.5 rounded-tl-lg">
+          <div className={`absolute bottom-0 right-0 z-10 text-caption font-semibold px-1.5 py-0.5 rounded-tl-lg flex items-center gap-1 ${
+            (album.track_count || completeness!.owned_tracks) >= completeness!.total_tracks
+              ? 'bg-green-600 text-white'
+              : 'bg-foreground text-background'
+          }`}>
+            {(album.track_count || completeness!.owned_tracks) >= completeness!.total_tracks && (
+              <Check className="w-3 h-3" strokeWidth={3} />
+            )}
             {album.track_count || completeness!.owned_tracks}/{completeness!.total_tracks}
           </div>
         )}
@@ -2321,7 +2328,14 @@ const ArtistListItem = memo(({ artist, completeness, onClick, showSourceBadge, o
         </p>
         {completeness && (
           <div className="mt-2 flex items-center gap-2">
-            <span className="px-2 py-0.5 text-caption font-medium bg-foreground text-background rounded">
+            <span className={`px-2 py-0.5 text-caption font-medium rounded flex items-center gap-1 ${
+              completeness.owned_albums >= completeness.total_albums
+                ? 'bg-green-600 text-white'
+                : 'bg-foreground text-background'
+            }`}>
+              {completeness.owned_albums >= completeness.total_albums && (
+                <Check className="w-3 h-3" strokeWidth={3} />
+              )}
               {completeness.owned_albums}/{completeness.total_albums}
             </span>
           </div>

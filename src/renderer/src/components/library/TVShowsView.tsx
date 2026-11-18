@@ -80,7 +80,14 @@ const ShowListItem = memo(({ show, onClick, completenessData, showSourceBadge, o
         )}
         {/* Completeness badge — flush to poster edge */}
         {completenessData && (
-          <div className="absolute bottom-0 right-0 z-10 bg-foreground text-background text-caption font-semibold px-1.5 py-0.5 rounded-tl-lg">
+          <div className={`absolute bottom-0 right-0 z-10 text-caption font-semibold px-1.5 py-0.5 rounded-tl-lg flex items-center gap-1 ${
+            completenessData.owned_episodes >= completenessData.total_episodes
+              ? 'bg-green-600 text-white'
+              : 'bg-foreground text-background'
+          }`}>
+            {completenessData.owned_episodes >= completenessData.total_episodes && (
+              <Check className="w-3 h-3" strokeWidth={3} />
+            )}
             {completenessData.owned_episodes}/{completenessData.total_episodes}
           </div>
         )}
@@ -196,7 +203,7 @@ const EpisodeRow = memo(({ episode, onClick, onRescan, onDismissUpgrade, onAddTo
       }}
     >
       {/* Episode Thumbnail */}
-      <div className={`${isMobile ? 'w-24' : 'w-44'} aspect-video bg-muted overflow-hidden rounded-lg shadow-md shadow-black/20 shrink-0`}>
+      <div className={`${isMobile ? 'w-24' : 'w-44'} aspect-video bg-muted overflow-hidden rounded-lg shadow-md shadow-black/20 shrink-0 relative`}>
         {episode.episode_thumb_url ? (
           <img
             src={episode.episode_thumb_url}
@@ -211,6 +218,13 @@ const EpisodeRow = memo(({ episode, onClick, onRescan, onDismissUpgrade, onAddTo
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-muted/50"><EpisodePlaceholder className="w-10 h-10 text-muted-foreground" /></div>
         )}
+        {/* Upgrade badge — flush to thumbnail edge */}
+        {needsUpgrade && (
+          <div className="absolute bottom-0 left-0 z-10 bg-destructive text-white text-caption font-semibold px-1.5 py-0.5 rounded-tr-lg flex items-center gap-1" title="Quality upgrade recommended">
+            <CircleFadingArrowUp className="w-3 h-3" />
+            Upgrade
+          </div>
+        )}
       </div>
 
       {/* Info */}
@@ -224,9 +238,6 @@ const EpisodeRow = memo(({ episode, onClick, onRescan, onDismissUpgrade, onAddTo
         <div className="flex items-center gap-1.5 mt-0.5 text-caption text-muted-foreground">
           {episode.resolution && <span>{episode.resolution}</span>}
           {audioDisplay && <><span>·</span><span>{audioDisplay}</span></>}
-          {needsUpgrade && (
-            <span title="Quality upgrade recommended"><CircleFadingArrowUp className="w-3.5 h-3.5 text-destructive shrink-0 ml-0.5" /></span>
-          )}
         </div>
       </div>
 
@@ -1077,7 +1088,14 @@ const ShowCard = memo(({ show, onClick, completenessData, showSourceBadge, onAna
 
         {/* Completeness badge — flush to poster edge */}
         {completenessData && (
-          <div className="absolute bottom-0 right-0 z-10 bg-foreground text-background text-caption font-semibold px-1.5 py-0.5 rounded-tl-lg">
+          <div className={`absolute bottom-0 right-0 z-10 text-caption font-semibold px-1.5 py-0.5 rounded-tl-lg flex items-center gap-1 ${
+            completenessData.owned_episodes >= completenessData.total_episodes
+              ? 'bg-green-600 text-white'
+              : 'bg-foreground text-background'
+          }`}>
+            {completenessData.owned_episodes >= completenessData.total_episodes && (
+              <Check className="w-3 h-3" strokeWidth={3} />
+            )}
             {completenessData.owned_episodes}/{completenessData.total_episodes}
           </div>
         )}
@@ -1308,8 +1326,15 @@ const SeasonCard = memo(({ season, showTitle, onClick, missingCount = 0 }: { sea
           <div className="w-full h-full flex items-center justify-center bg-muted/50"><Folder className="w-16 h-16 text-white/30" strokeWidth={1.5} /></div>
         )}
         {/* Completeness badge — flush to poster edge */}
-        {total > 0 && missingCount > 0 && (
-          <div className="absolute bottom-0 right-0 z-10 bg-foreground text-background text-caption font-semibold px-1.5 py-0.5 rounded-tl-lg">
+        {total > 0 && (
+          <div className={`absolute bottom-0 right-0 z-10 text-caption font-semibold px-1.5 py-0.5 rounded-tl-lg flex items-center gap-1 ${
+            missingCount === 0
+              ? 'bg-green-600 text-white'
+              : 'bg-foreground text-background'
+          }`}>
+            {missingCount === 0 && (
+              <Check className="w-3 h-3" strokeWidth={3} />
+            )}
             {owned}/{total}
           </div>
         )}

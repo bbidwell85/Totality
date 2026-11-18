@@ -795,6 +795,8 @@ export class BetterSQLiteService {
   async endBatch(): Promise<void> {
     if (this.batchDepth > 0) {
       this.batchDepth--
+    } else {
+      console.warn('[BetterSQLiteService] endBatch() called without matching startBatch()')
     }
   }
 

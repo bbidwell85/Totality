@@ -609,6 +609,13 @@ export class TaskQueueService {
 
     task.completedAt = new Date().toISOString()
 
+    // Clear any pending progress throttle timer
+    if (this.progressThrottleTimer) {
+      clearTimeout(this.progressThrottleTimer)
+      this.progressThrottleTimer = null
+      this.progressUpdatePending = false
+    }
+
     // Persist completed task to database
     try {
       const db = getDatabase()

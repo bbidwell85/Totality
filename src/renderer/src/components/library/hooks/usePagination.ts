@@ -71,10 +71,8 @@ export function usePagination<T>({
     } catch (err) {
       console.warn('Failed to load paginated items:', err)
     } finally {
-      if (requestIdRef.current === thisRequestId) {
-        loadingRef.current = false
-        setLoading(false)
-      }
+      loadingRef.current = false
+      setLoading(false)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps])

@@ -671,7 +671,7 @@ export function Dashboard({
         ...c,
         missing_movies: filtered,
         total_movies: newTotal,
-        completeness_percentage: newTotal > 0 ? c.owned_movies / newTotal * 100 : 100,
+        completeness_percentage: newTotal > 0 ? Math.round(c.owned_movies / newTotal * 100) : 100,
       }
     }).filter(c => c.total_movies > 1))
     collectionsListInstanceRef.current?.resetAfterIndex(0)

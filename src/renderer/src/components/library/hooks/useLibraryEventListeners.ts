@@ -261,7 +261,7 @@ export function useLibraryEventListeners({
       }
 
       // Reload library data after scan completes with changes
-      if (data.itemsAdded > 0 || data.itemsUpdated > 0 || (data as { itemsRemoved?: number } | undefined)?.itemsRemoved) {
+      if (data.itemsAdded > 0 || data.itemsUpdated > 0 || ((data as { itemsRemoved?: number })?.itemsRemoved ?? 0) > 0) {
         loadMedia()
         loadCompletenessData()
         loadMusicData()
