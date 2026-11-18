@@ -38,7 +38,7 @@ function AppContent({ isMobile = false, isTablet = false }: { isMobile?: boolean
   const [showAboutModal, setShowAboutModal] = useState(false)
   const [showSettingsModal, setShowSettingsModal] = useState(false)
   const [settingsInitialTab, setSettingsInitialTab] = useState<string | undefined>(undefined)
-  const [splashComplete, setSplashComplete] = useState(() => sessionStorage.getItem('splashShown') === 'true')
+  const [splashComplete, setSplashComplete] = useState(() => localStorage.getItem('splashShown') === 'true')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('sidebar-collapsed') === 'true')
   const [currentView, setCurrentView] = useState<AppView>('dashboard')
   const [libraryTab, setLibraryTab] = useState<MediaViewType>('movies')
@@ -99,7 +99,7 @@ const [showMoodSyncPanel, setShowMoodSyncPanel] = useState(false)
   const hasSignaledReady = useRef(false)
 
   const markSplashShown = () => {
-    sessionStorage.setItem('splashShown', 'true')
+    localStorage.setItem('splashShown', 'true')
     setSplashComplete(true)
   }
 
