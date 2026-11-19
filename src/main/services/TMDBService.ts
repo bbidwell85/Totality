@@ -168,28 +168,26 @@ export class TMDBService {
    */
   private warmCache(key: string, data: unknown, timestamp: number): void {
     if (this.cache.size >= TMDBService.MAX_CACHE_SIZE) {
-      let oldest: string | null = null
-      let oldestTime = Infinity
-      for (const [k, v] of this.cache) {
-        if (v.timestamp < oldestTime) { oldestTime = v.timestamp; oldest = k }
-      }
-      if (oldest) this.cache.delete(oldest)
+      this.evictOldestEntries()
     }
     this.cache.set(key, { data, timestamp })
+  }
+
+  private evictOldestEntries(): void {
+    const entries = Array.from(this.cache.entries())
+      .sort((a, b) => a[1].timestamp - b[1].timestamp)
+    const evictCount = Math.max(1, Math.floor(TMDBService.MAX_CACHE_SIZE * 0.1))
+    for (let i = 0; i < evictCount && i < entries.length; i++) {
+      this.cache.delete(entries[i][0])
+    }
   }
 
   /**
    * Cache management: Store in L1 (in-memory) and L2 (SQLite).
    */
   private setCache(key: string, data: unknown): void {
-    // Evict oldest entries when cache exceeds max size
     if (this.cache.size >= TMDBService.MAX_CACHE_SIZE) {
-      let oldest: string | null = null
-      let oldestTime = Infinity
-      for (const [k, v] of this.cache) {
-        if (v.timestamp < oldestTime) { oldestTime = v.timestamp; oldest = k }
-      }
-      if (oldest) this.cache.delete(oldest)
+      this.evictOldestEntries()
     }
     const now = Date.now()
     this.cache.set(key, { data, timestamp: now })

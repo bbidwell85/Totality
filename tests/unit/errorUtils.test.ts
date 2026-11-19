@@ -10,7 +10,6 @@ import {
   isNodeError,
   isHttpError,
   HttpError,
-  getErrorCode,
 } from '../../src/main/services/utils/errorUtils'
 
 // ============================================================================
@@ -113,22 +112,3 @@ describe('HttpError', () => {
   })
 })
 
-// ============================================================================
-// getErrorCode
-// ============================================================================
-
-describe('getErrorCode', () => {
-  it('should return code from Node.js error', () => {
-    const err = new Error('File not found') as NodeJS.ErrnoException
-    err.code = 'ENOENT'
-    expect(getErrorCode(err)).toBe('ENOENT')
-  })
-
-  it('should return undefined for plain Error', () => {
-    expect(getErrorCode(new Error('plain'))).toBeUndefined()
-  })
-
-  it('should return undefined for non-Error', () => {
-    expect(getErrorCode('string')).toBeUndefined()
-  })
-})

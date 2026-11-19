@@ -119,7 +119,8 @@ export class AutoUpdateService {
       this.autoCheckIfEnabled()
     }, CHECK_DELAY_MS)
 
-    // Schedule recurring checks
+    // Clear any existing timer (guard against double-init)
+    if (this.checkTimer) clearInterval(this.checkTimer)
     this.checkTimer = setInterval(() => {
       this.autoCheckIfEnabled()
     }, CHECK_INTERVAL_MS)

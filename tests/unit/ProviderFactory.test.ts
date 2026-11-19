@@ -36,8 +36,6 @@ import {
   createProvider,
   isProviderSupported,
   getSupportedProviders,
-  getProviderDisplayName,
-  getProviderIcon,
 } from '@main/providers/ProviderFactory'
 
 const mockConfig = { sourceId: 'test-1', connectionConfig: {} } as any
@@ -61,34 +59,6 @@ describe('ProviderFactory', () => {
       expect(providers).toHaveLength(8)
       expect(providers).toContain('plex')
       expect(providers).toContain('mediamonkey')
-    })
-  })
-
-  describe('getProviderDisplayName', () => {
-    it('maps known types to display names', () => {
-      expect(getProviderDisplayName('plex')).toBe('Plex')
-      expect(getProviderDisplayName('jellyfin')).toBe('Jellyfin')
-      expect(getProviderDisplayName('kodi-local')).toBe('Kodi (Local)')
-      expect(getProviderDisplayName('kodi-mysql')).toBe('Kodi (MySQL)')
-      expect(getProviderDisplayName('local')).toBe('Local Folder')
-      expect(getProviderDisplayName('mediamonkey')).toBe('MediaMonkey')
-    })
-
-    it('returns type string for unknown type', () => {
-      expect(getProviderDisplayName('unknown' as any)).toBe('unknown')
-    })
-  })
-
-  describe('getProviderIcon', () => {
-    it('maps known types to icon names', () => {
-      expect(getProviderIcon('plex')).toBe('plex')
-      expect(getProviderIcon('kodi-local')).toBe('kodi')
-      expect(getProviderIcon('local')).toBe('folder')
-      expect(getProviderIcon('mediamonkey')).toBe('music')
-    })
-
-    it('returns server for unknown type', () => {
-      expect(getProviderIcon('unknown' as any)).toBe('server')
     })
   })
 

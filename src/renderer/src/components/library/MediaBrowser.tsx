@@ -366,7 +366,7 @@ export function MediaBrowser({
     }
     window.addEventListener('navigate-restore', handleRestore)
     return () => window.removeEventListener('navigate-restore', handleRestore)
-  }, [musicArtists, musicAlbums])
+  }, [musicArtists, musicAlbums, selectedArtist, selectedAlbum])
 
   // Handle initialTab prop from dashboard navigation
   useEffect(() => {

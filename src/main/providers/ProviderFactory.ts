@@ -63,38 +63,4 @@ export function getSupportedProviders(): ProviderType[] {
   return ['plex', 'jellyfin', 'emby', 'kodi', 'kodi-local', 'kodi-mysql', 'local', 'mediamonkey']
 }
 
-/**
- * Get display name for a provider type
- */
-export function getProviderDisplayName(type: ProviderType): string {
-  const names: Record<ProviderType, string> = {
-    plex: 'Plex',
-    jellyfin: 'Jellyfin',
-    emby: 'Emby',
-    kodi: 'Kodi',
-    'kodi-local': 'Kodi (Local)',
-    'kodi-mysql': 'Kodi (MySQL)',
-    local: 'Local Folder',
-    mediamonkey: 'MediaMonkey',
-  }
-  return names[type] || type
-}
-
-/**
- * Get icon name for a provider type (for UI)
- */
-export function getProviderIcon(type: ProviderType): string {
-  const icons: Record<ProviderType, string> = {
-    plex: 'plex',
-    jellyfin: 'jellyfin',
-    emby: 'emby',
-    kodi: 'kodi',
-    'kodi-local': 'kodi',
-    'kodi-mysql': 'kodi',
-    local: 'folder',
-    mediamonkey: 'music',
-  }
-  return icons[type] || 'server'
-}
-
 export { PlexProvider }

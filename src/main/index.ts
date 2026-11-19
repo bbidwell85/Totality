@@ -596,6 +596,7 @@ app.whenReady().then(async () => {
 
   } catch (error) {
     console.error('Failed to initialize app:', error)
+    if (trayUpdateInterval) clearInterval(trayUpdateInterval)
     dialog.showErrorBox('Startup Error', `Totality failed to start:\n\n${error instanceof Error ? error.message : String(error)}`)
     app.quit()
   }

@@ -213,6 +213,7 @@ function handleMessage(data: { type: string; [key: string]: unknown }): void {
 // Deduplication: identical RPC calls within 500ms share the same promise
 const rpcDedup = new Map<string, { promise: Promise<unknown>; timestamp: number }>()
 const RPC_DEDUP_WINDOW_MS = 500
+const MAX_DEDUP_CACHE_SIZE = 500
 const RPC_TIMEOUT_MS = 30_000
 
 // Write channels are excluded from deduplication to avoid suppressing legitimate rapid operations
@@ -260,6 +261,11 @@ function sendRpc(channel: string, args: unknown[]): Promise<unknown> {
   // Cache for deduplication (read-only channels only)
   if (!isWriteChannel(channel)) {
     const dedupKey = channel + ':' + JSON.stringify(args)
+    // Evict oldest entries if cache grows too large
+    if (rpcDedup.size >= MAX_DEDUP_CACHE_SIZE) {
+      const keysToDelete = Array.from(rpcDedup.keys()).slice(0, Math.floor(MAX_DEDUP_CACHE_SIZE * 0.1))
+      for (const k of keysToDelete) rpcDedup.delete(k)
+    }
     rpcDedup.set(dedupKey, { promise, timestamp: Date.now() })
     setTimeout(() => rpcDedup.delete(dedupKey), RPC_DEDUP_WINDOW_MS + 10)
   }
