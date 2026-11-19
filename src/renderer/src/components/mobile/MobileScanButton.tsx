@@ -22,8 +22,12 @@ export function MobileScanButton({ sources, activeSourceId, currentLibraries, ac
         setShowMenu(false)
       }
     }
-    setTimeout(() => document.addEventListener('click', handler), 0)
-    return () => document.removeEventListener('click', handler)
+    // Delay adding listener to avoid immediately closing from the click that opened the menu
+    const timerId = setTimeout(() => document.addEventListener('click', handler), 10)
+    return () => {
+      clearTimeout(timerId)
+      document.removeEventListener('click', handler)
+    }
   }, [showMenu])
 
   const scanLibrary = useCallback(async (sourceId: string, libraryId: string, libraryName: string, sourceName: string, libraryType: string) => {

@@ -141,7 +141,7 @@ function connect(): Promise<void> {
         reject(new Error('WebSocket disconnected'))
         pending.delete(pendingId)
       }
-      requestId = 0 // Reset to avoid stale ID collisions on reconnect
+      requestId += 100000 // Jump ahead to avoid stale ID collisions on reconnect
       // Notify listeners of offline status
       window.dispatchEvent(new CustomEvent('ws-status', { detail: { connected: false } }))
       // Reconnect with exponential backoff (1s, 1.5s, 2.25s, ... capped at 30s)
@@ -165,11 +165,14 @@ function connect(): Promise<void> {
 }
 
 function handleMessage(data: { type: string; [key: string]: unknown }): void {
+  if (!data || typeof data.type !== 'string') return
+
   switch (data.type) {
     case 'response': {
-      const p = pending.get(data.id as number)
+      if (typeof data.id !== 'number') break
+      const p = pending.get(data.id)
       if (p) {
-        pending.delete(data.id as number)
+        pending.delete(data.id)
         if (data.error) {
           p.reject(new Error(data.error as string))
         } else {

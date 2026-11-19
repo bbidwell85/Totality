@@ -695,6 +695,20 @@ function App() {
   const [webAuthed, setWebAuthed] = useState(() => !isWebMode() || isAuthenticated())
   const { isMobile, isTablet } = useMobileLayout()
 
+  // Lock phones to portrait, allow tablets to rotate freely
+  useEffect(() => {
+    const orientation = screen.orientation as ScreenOrientation & {
+      lock?: (type: string) => Promise<void>
+      unlock?: () => void
+    }
+    if (!orientation?.lock) return
+    if (isMobile && !isTablet) {
+      orientation.lock('portrait').catch(() => {})
+    } else if (isTablet) {
+      orientation.unlock?.()
+    }
+  }, [isMobile, isTablet])
+
   // In web mode without auth, show login screen
   if (isWebMode() && !webAuthed) {
     return (
