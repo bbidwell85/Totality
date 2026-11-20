@@ -62,9 +62,9 @@ export function MoviesView({
     return widthMap[gridScale] || widthMap[5]
   }, [gridScale])
 
-  const gridStyle = (!isMobile && !isTablet)
-    ? { gridTemplateColumns: `repeat(auto-fill, ${posterMinWidth}px)` }
-    : undefined
+  const gridStyle = (isMobile && !isTablet)
+    ? undefined
+    : { gridTemplateColumns: isTablet ? 'repeat(auto-fill, minmax(130px, 1fr))' : `repeat(auto-fill, ${posterMinWidth}px)` }
 
   // Track previous movies length to detect append vs reset
   const prevMoviesLenRef = useRef(0)
@@ -186,11 +186,9 @@ export function MoviesView({
     return result
   }, [movies, movieCollections, getCollectionForMovie, collectionsOnly, buildDisplayItems, movieSortBy])
 
-  const gridClassName = isMobile
+  const gridClassName = isMobile && !isTablet
     ? 'grid grid-cols-3 gap-3 mt-4'
-    : isTablet
-      ? 'grid grid-cols-4 gap-4 mt-4'
-      : 'grid gap-6 mt-4'
+    : 'grid gap-4 mt-4'
 
   // All hooks must be before any early returns (React rules of hooks)
   const gridSentinelRef = useRef<HTMLDivElement>(null)

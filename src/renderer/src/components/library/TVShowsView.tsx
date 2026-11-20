@@ -440,15 +440,13 @@ export function TVShowsView({
     return widthMap[gridScale] || widthMap[5]
   }, [gridScale])
 
-  const gridClassName = isMobile
+  const gridClassName = isMobile && !isTablet
     ? 'grid grid-cols-3 gap-3'
-    : isTablet
-      ? 'grid grid-cols-4 gap-4'
-      : 'grid gap-6'
+    : 'grid gap-4'
 
-  const gridStyle = (!isMobile && !isTablet)
-    ? { gridTemplateColumns: `repeat(auto-fill, ${posterMinWidth}px)` }
-    : undefined
+  const gridStyle = (isMobile && !isTablet)
+    ? undefined
+    : { gridTemplateColumns: isTablet ? 'repeat(auto-fill, minmax(130px, 1fr))' : `repeat(auto-fill, ${posterMinWidth}px)` }
 
   // Show list view (top level - all shows)
   if (!selectedShow) {

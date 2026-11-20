@@ -2017,8 +2017,8 @@ export function MediaBrowser({
           {/* Main scrollable content */}
           <div
             ref={scrollContainerRef}
-            className={`absolute inset-0 overflow-y-auto scrollbar-visible ${isMobile ? 'px-4 pb-20' : 'px-4 pb-4'} ${isMobile ? '' : 'pr-10'}`}
-            style={isMobile && !isMobileDetail ? { paddingTop: 'calc(env(safe-area-inset-top, 0px) + 24px)' } : undefined}
+            className={`absolute inset-0 overflow-y-auto scrollbar-visible ${isMobile && !isTablet ? 'px-4 pb-20' : 'px-4 pb-4'} ${isMobile && !isTablet ? '' : 'pr-10'}`}
+            style={isMobile && !isTablet && !isMobileDetail ? { paddingTop: 'calc(env(safe-area-inset-top, 0px) + 24px)' } : undefined}
             onScroll={isMobile && isMobileDetail ? (e) => {
               const el = e.currentTarget
               el.style.setProperty('--parallax-y', `${el.scrollTop * 0.4}px`)
@@ -2026,7 +2026,7 @@ export function MediaBrowser({
           >
 
         {/* Mobile scan banner — shows when tasks are active */}
-        {isMobile && !isMobileDetail && <MobileScanBanner queueState={taskQueueState as Parameters<typeof MobileScanBanner>[0]['queueState']} />}
+        {isMobile && !isTablet && !isMobileDetail && <MobileScanBanner queueState={taskQueueState as Parameters<typeof MobileScanBanner>[0]['queueState']} />}
 
         {/* Mobile controls bar + scan button */}
         {isMobile && !isMobileDetail && (() => {
@@ -2090,7 +2090,8 @@ export function MediaBrowser({
               </button>
               )}
 
-              {/* Scan button — always at right edge */}
+              {/* Scan button — phones only (tablets use TopBar) */}
+              {!isTablet && (
               <div className="ml-auto">
                 <MobileScanButton
                   sources={sources}
@@ -2101,6 +2102,7 @@ export function MediaBrowser({
                   isScanning={isScanActive}
                 />
               </div>
+              )}
             </div>
 
             {/* Filter options */}

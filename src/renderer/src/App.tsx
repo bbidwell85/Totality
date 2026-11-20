@@ -458,7 +458,7 @@ const [showMoodSyncPanel, setShowMoodSyncPanel] = useState(false)
       {/* Render main app - it loads behind the splash screen */}
       <div className="relative h-full overflow-hidden bg-main-gradient text-foreground">
         {/* Plex-style blurred backdrop — behind everything, shows through translucent sidebar/topbar */}
-        {!isMobile && (
+        {(!isMobile || isTablet) && (
           <div
             className="fixed inset-0 pointer-events-none"
             style={{
@@ -471,16 +471,16 @@ const [showMoodSyncPanel, setShowMoodSyncPanel] = useState(false)
             }}
           />
         )}
-        {!isMobile && (
+        {(!isMobile || isTablet) && (
           <Sidebar
             onOpenAbout={() => setShowAboutModal(true)}
-            isCollapsed={sidebarCollapsed}
-            onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+            isCollapsed={isTablet ? true : sidebarCollapsed}
+            onToggleCollapse={isTablet ? () => {} : () => setSidebarCollapsed(!sidebarCollapsed)}
           />
         )}
 
-        {/* Global Top Bar — hidden on mobile (bottom tab bar provides navigation) */}
-        {!isMobile && <TopBar
+        {/* Global Top Bar — hidden on phones (bottom tab bar provides navigation) */}
+        {(!isMobile || isTablet) && <TopBar
           currentView={currentView}
           libraryTab={libraryTab}
           onNavigateHome={handleNavigateToDashboard}
@@ -505,19 +505,20 @@ const [showMoodSyncPanel, setShowMoodSyncPanel] = useState(false)
           isMobile={isMobile}
         />}
 
-        {currentView === 'dashboard' && !isMobile ? (
+        {currentView === 'dashboard' && (!isMobile || isTablet) ? (
           <SectionErrorBoundary section="Dashboard">
             <Dashboard
               onNavigateToLibrary={handleNavigateToLibrary}
               onAddSource={() => setShowAddSourceModal(true)}
-              sidebarCollapsed={sidebarCollapsed}
+              sidebarCollapsed={isTablet ? true : sidebarCollapsed}
               hasMovies={hasMovies}
               hasTV={hasTV}
               hasMusic={hasMusic}
               isMobile={isMobile}
+              isTablet={isTablet}
             />
           </SectionErrorBoundary>
-        ) : isMobile && showWishlistPanel ? (
+        ) : isMobile && !isTablet && showWishlistPanel ? (
           <main
             className="fixed inset-0 bg-background"
             style={{
@@ -535,13 +536,13 @@ const [showMoodSyncPanel, setShowMoodSyncPanel] = useState(false)
           </main>
         ) : (
           <main
-            className={`fixed bottom-0 transition-[left,right,top] duration-300 ease-out ${isMobile ? 'bg-background' : ''}`}
+            className={`fixed bottom-0 transition-[left,right,top] duration-300 ease-out ${isMobile && !isTablet ? 'bg-background' : ''}`}
             style={{
-              top: isMobile ? '0px' : '76px',
-              left: isMobile ? '0px' : (sidebarCollapsed ? '96px' : '288px'),
-              right: isMobile ? '0px' : '16px',
+              top: isMobile && !isTablet ? '0px' : '76px',
+              left: isMobile && !isTablet ? '0px' : (isTablet ? '96px' : (sidebarCollapsed ? '96px' : '288px')),
+              right: isMobile && !isTablet ? '0px' : (isTablet ? '0px' : '16px'),
               bottom: '0px',
-              paddingTop: isMobile ? '0px' : undefined,
+              paddingTop: isMobile && !isTablet ? '0px' : undefined,
             }}
           >
             <SectionErrorBoundary section="Media Library">
@@ -606,7 +607,7 @@ const [showMoodSyncPanel, setShowMoodSyncPanel] = useState(false)
                 libraries={[]}
               />
             </SectionErrorBoundary>
-            {!isMobile && (
+            {(!isMobile || isTablet) && (
               <SectionErrorBoundary section="Wishlist Panel" compact>
                 <WishlistPanel
                   isOpen={showWishlistPanel}
@@ -626,8 +627,8 @@ const [showMoodSyncPanel, setShowMoodSyncPanel] = useState(false)
           isOpen={showTaskQueuePanel}
           onClose={() => setShowTaskQueuePanel(false)}
         />
-        {/* Mobile search overlay */}
-        {isMobile && showMobileSearch && (
+        {/* Mobile search overlay — phones only (tablets use TopBar search) */}
+        {isMobile && !isTablet && showMobileSearch && (
           <MobileSearchOverlay
             onClose={() => setShowMobileSearch(false)}
             onSelectMovie={(id) => {
@@ -655,13 +656,13 @@ const [showMoodSyncPanel, setShowMoodSyncPanel] = useState(false)
         )}
 
         {/* Mobile offline banner */}
-        {isMobile && isWebMode() && !wsConnected && (
+        {isMobile && !isTablet && isWebMode() && !wsConnected && (
           <div className="fixed bottom-[68px] left-0 right-0 z-50 bg-destructive text-destructive-foreground text-center text-caption py-1.5" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
             Offline — reconnecting...
           </div>
         )}
-        {/* Mobile bottom tab bar */}
-        {isMobile && (
+        {/* Mobile bottom tab bar — phones only (tablets use sidebar) */}
+        {isMobile && !isTablet && (
           <MobileTabBar
             activeTab={
               showWishlistPanel ? 'wishlist' :

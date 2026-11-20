@@ -55,6 +55,7 @@ interface DashboardProps {
   hasTV?: boolean
   hasMusic?: boolean
   isMobile?: boolean
+  isTablet?: boolean
 }
 
 type UpgradeTab = 'movies' | 'tv' | 'music'
@@ -86,6 +87,7 @@ export function Dashboard({
   hasTV = false,
   hasMusic = false,
   isMobile = false,
+  isTablet = false,
 }: DashboardProps) {
   const { sources, activeSourceId } = useSources()
   const { addToast } = useToast()
@@ -1489,8 +1491,8 @@ export function Dashboard({
       {/* ══════════════ BENTO CARDS ══════════════ */}
       {!hasNothing && (
         <div className="shrink-0 p-4 pb-2 space-y-4">
-          {/* Row 1: Stats strip — 3 equal cards */}
-          <div className="grid grid-cols-3 gap-4">
+          {/* Row 1: Stats strip */}
+          <div className={`grid ${isTablet ? 'grid-cols-2' : 'grid-cols-3'} gap-4`}>
             {/* Library Overview */}
             <div className="bg-card rounded-2xl shadow-xl p-4">
               <div className="flex items-center gap-2 mb-3">
