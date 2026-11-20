@@ -4628,19 +4628,31 @@ WHERE m.type = 'episode' AND m.series_title = ?`
    */
   getMovieCollections(sourceId?: string): MovieCollection[] {
     if (!this.db) throw new Error('Database not initialized')
+    // Deduplicate by tmdb_collection_id: when same collection exists across multiple libraries,
+    // keep the row with the most owned movies to avoid duplicate entries in dashboard/completeness
     if (sourceId) {
       const stmt = this.db.prepare(`
         SELECT mc.* FROM movie_collections mc
         LEFT JOIN library_scans ls ON mc.source_id = ls.source_id AND mc.library_id = ls.library_id
+        INNER JOIN (
+          SELECT tmdb_collection_id, MAX(owned_movies) as max_owned
+          FROM movie_collections WHERE source_id = ? GROUP BY tmdb_collection_id
+        ) best ON mc.tmdb_collection_id = best.tmdb_collection_id AND mc.owned_movies = best.max_owned
         WHERE mc.source_id = ? AND (ls.is_enabled = 1 OR ls.is_enabled IS NULL)
+        GROUP BY mc.tmdb_collection_id
         ORDER BY mc.collection_name ASC
       `)
-      return (stmt.all(sourceId) as MovieCollection[]).map(BetterSQLiteService.parseCollectionRow)
+      return (stmt.all(sourceId, sourceId) as MovieCollection[]).map(BetterSQLiteService.parseCollectionRow)
     }
     const stmt = this.db.prepare(`
       SELECT mc.* FROM movie_collections mc
       LEFT JOIN library_scans ls ON mc.source_id = ls.source_id AND mc.library_id = ls.library_id
+      INNER JOIN (
+        SELECT tmdb_collection_id, MAX(owned_movies) as max_owned
+        FROM movie_collections GROUP BY tmdb_collection_id
+      ) best ON mc.tmdb_collection_id = best.tmdb_collection_id AND mc.owned_movies = best.max_owned
       WHERE (ls.is_enabled = 1 OR ls.is_enabled IS NULL)
+      GROUP BY mc.tmdb_collection_id
       ORDER BY mc.collection_name ASC
     `)
     return (stmt.all() as MovieCollection[]).map(BetterSQLiteService.parseCollectionRow)
@@ -4667,18 +4679,28 @@ WHERE m.type = 'episode' AND m.series_title = ?`
       const stmt = this.db.prepare(`
         SELECT mc.* FROM movie_collections mc
         LEFT JOIN library_scans ls ON mc.source_id = ls.source_id AND mc.library_id = ls.library_id
+        INNER JOIN (
+          SELECT tmdb_collection_id, MAX(owned_movies) as max_owned
+          FROM movie_collections WHERE source_id = ? GROUP BY tmdb_collection_id
+        ) best ON mc.tmdb_collection_id = best.tmdb_collection_id AND mc.owned_movies = best.max_owned
         WHERE mc.completeness_percentage < 100 AND mc.source_id = ?
           AND (ls.is_enabled = 1 OR ls.is_enabled IS NULL)
+        GROUP BY mc.tmdb_collection_id
         ORDER BY mc.completeness_percentage ASC
       `)
-      return (stmt.all(sourceId) as MovieCollection[]).map(BetterSQLiteService.parseCollectionRow)
+      return (stmt.all(sourceId, sourceId) as MovieCollection[]).map(BetterSQLiteService.parseCollectionRow)
     }
 
     const stmt = this.db.prepare(`
       SELECT mc.* FROM movie_collections mc
       LEFT JOIN library_scans ls ON mc.source_id = ls.source_id AND mc.library_id = ls.library_id
+      INNER JOIN (
+        SELECT tmdb_collection_id, MAX(owned_movies) as max_owned
+        FROM movie_collections GROUP BY tmdb_collection_id
+      ) best ON mc.tmdb_collection_id = best.tmdb_collection_id AND mc.owned_movies = best.max_owned
       WHERE mc.completeness_percentage < 100
         AND (ls.is_enabled = 1 OR ls.is_enabled IS NULL)
+      GROUP BY mc.tmdb_collection_id
       ORDER BY mc.completeness_percentage ASC
     `)
     return (stmt.all() as MovieCollection[]).map(BetterSQLiteService.parseCollectionRow)
