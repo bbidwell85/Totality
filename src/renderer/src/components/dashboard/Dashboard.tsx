@@ -19,6 +19,7 @@ import {
 } from '../../utils/dismissEvents'
 import { applyCollectionFilters, applySeriesFilters, applyArtistFilters, parseAutoRules, filterMissingMoviesByRules, filterMissingEpisodesByRules } from '../../utils/completenessFilters'
 import { AnimatedNumber } from '../ui/AnimatedNumber'
+import QualityTrendChart from './QualityTrendChart'
 import { Button } from '../ui/Button'
 import { Input, Select } from '../ui/Input'
 
@@ -133,6 +134,10 @@ export function Dashboard({
     byTier: { [tier: string]: { low: number; medium: number; high: number } }
     byQuality: { low: number; medium: number; high: number }
   } | null>(null)
+  const [qualitySnapshots, setQualitySnapshots] = useState<Array<{
+    tier_distribution: string; total_items: number; average_score: number; created_at: string
+  }>>([])
+
   const [_collectionStatsData, setCollectionStatsData] = useState<{ total: number; complete: number; incomplete: number; avgCompleteness: number } | null>(null)
   const [_seriesStatsData, setSeriesStatsData] = useState<{ totalSeries: number; completeSeries: number; incompleteSeries: number; averageCompleteness: number } | null>(null)
   const [includeEps, setIncludeEps] = useState(true)
@@ -390,6 +395,7 @@ export function Dashboard({
       setArtists(incompleteArtists)
 
       // --- Tier 3: Optional — analytics, filmography, extra bento cards ---
+      const snapshotType = hasMovies || hasTV ? 'video' : 'music'
       const tier3 = await Promise.allSettled([
         window.electronAPI.getDuplicateMedia(sourceId),
         window.electronAPI.getRecentlyUpgraded(30, sourceId),
@@ -399,6 +405,7 @@ export function Dashboard({
         window.electronAPI.seriesGetStats(sourceId),
         window.electronAPI.qualityGetDistribution(sourceId),
         window.electronAPI.wishlistGetCountsByReason(),
+        window.electronAPI.qualityGetSnapshots(sourceId, snapshotType),
       ])
 
       if (requestId !== requestIdRef.current) return
@@ -414,6 +421,7 @@ export function Dashboard({
       setSeriesStatsData(val(tier3[5], null) as typeof _seriesStatsData)
       setQualityDistribution(val(tier3[6], null) as typeof qualityDistribution)
       setWishlistCounts(val(tier3[7], { missing: 0, upgrade: 0, active: 0, completed: 0, total: 0 }) as typeof wishlistCounts)
+      setQualitySnapshots(val(tier3[8], []) as typeof qualitySnapshots)
 
       // If most IPC calls failed, show connection error instead of misleading "all caught up"
       if (failCount >= 5) {
@@ -426,7 +434,7 @@ export function Dashboard({
       setIsLoading(false)
       hasLoadedOnce.current = true
     }
-  }, [activeSourceId])
+  }, [activeSourceId, hasMovies, hasTV])
 
   // Debounced reload coalesces rapid event-driven refreshes (300ms)
   const debouncedReload = useCallback(() => {
@@ -1636,6 +1644,17 @@ export function Dashboard({
                       })() : null}
                     </div>
                   </div>
+
+                  {/* Quality Trend Chart */}
+                  {qualitySnapshots.length >= 2 && (
+                    <div className="pt-2 border-t border-border/20">
+                      <div className="text-caption text-muted-foreground font-medium mb-1">Trend</div>
+                      <QualityTrendChart
+                        snapshots={qualitySnapshots}
+                        type={hasMovies || hasTV ? 'video' : 'music'}
+                      />
+                    </div>
+                  )}
 
                 </div>
               ) : <div className="text-h2 font-semibold text-muted-foreground">—</div>}

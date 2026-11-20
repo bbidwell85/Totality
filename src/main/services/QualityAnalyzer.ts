@@ -668,6 +668,24 @@ export class QualityAnalyzer {
     getLoggingService().verbose('[QualityAnalyzer]',
       `Analysis complete: ${analyzed}/${mediaItems.length} items — Tiers: ${tierSummary} — Quality: ${qualSummary}`)
 
+    // Record quality snapshot for trend tracking
+    if (analyzed > 0) {
+      try {
+        const high = qualityCounts['HIGH'] || 0
+        const med = qualityCounts['MEDIUM'] || 0
+        const low = qualityCounts['LOW'] || 0
+        const avgScore = analyzed > 0 ? Math.round((high * 100 + med * 50 + low * 25) / analyzed) : 0
+        db.recordQualitySnapshot('', 'video', {
+          tierDistribution: tierCounts,
+          qualityDistribution: qualityCounts,
+          totalItems: analyzed,
+          averageScore: avgScore,
+        })
+      } catch (err) {
+        console.error('[QualityAnalyzer] Failed to record quality snapshot:', err)
+      }
+    }
+
     return analyzed
   }
 

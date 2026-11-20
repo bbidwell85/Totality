@@ -295,6 +295,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Quality Analysis
   qualityAnalyzeAll: () => ipcRenderer.invoke('quality:analyzeAll'),
   qualityGetDistribution: (sourceId?: string) => ipcRenderer.invoke('quality:getDistribution', sourceId),
+  qualityGetSnapshots: (sourceId?: string, snapshotType?: string) =>
+    ipcRenderer.invoke('quality:getSnapshots', sourceId, snapshotType),
   qualityGetRecommendedFormat: (mediaItemId: number) =>
     ipcRenderer.invoke('quality:getRecommendedFormat', mediaItemId),
   onQualityAnalysisProgress: (callback: (progress: unknown) => void) => {
@@ -1234,6 +1236,11 @@ export interface ElectronAPI {
       high: number
     }
   }>
+  qualityGetSnapshots: (sourceId?: string, snapshotType?: string) => Promise<Array<{
+    id: number; source_id: string; snapshot_type: string
+    tier_distribution: string; quality_distribution: string
+    total_items: number; average_score: number; created_at: string
+  }>>
   qualityGetRecommendedFormat: (mediaItemId: number) => Promise<string>
   onQualityAnalysisProgress: (callback: (progress: unknown) => void) => () => void
 

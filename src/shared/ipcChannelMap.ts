@@ -103,6 +103,7 @@ export const RPC_CHANNEL_MAP: Record<string, string> = {
   // Quality
   qualityAnalyzeAll: 'quality:analyzeAll',
   qualityGetDistribution: 'quality:getDistribution',
+  qualityGetSnapshots: 'quality:getSnapshots',
   qualityGetRecommendedFormat: 'quality:getRecommendedFormat',
 
   // Database - Media Items

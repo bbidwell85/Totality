@@ -294,6 +294,17 @@ export interface QualityScore {
   updated_at: string
 }
 
+export interface QualitySnapshot {
+  id: number
+  source_id: string
+  snapshot_type: 'video' | 'music'
+  tier_distribution: string // JSON
+  quality_distribution: string // JSON
+  total_items: number
+  average_score: number
+  created_at: string
+}
+
 export interface AppSettings {
   id?: number
   key: string

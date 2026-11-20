@@ -808,6 +808,23 @@ CREATE TABLE IF NOT EXISTS tmdb_cache (
 
 CREATE INDEX IF NOT EXISTS idx_tmdb_cache_expires ON tmdb_cache(cached_at);
 
+-- ============================================================================
+-- QUALITY SNAPSHOTS (track tier distribution over time for trend charts)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS quality_snapshots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_id TEXT NOT NULL DEFAULT '',
+  snapshot_type TEXT NOT NULL CHECK(snapshot_type IN ('video', 'music')),
+  tier_distribution TEXT NOT NULL DEFAULT '{}',
+  quality_distribution TEXT NOT NULL DEFAULT '{}',
+  total_items INTEGER NOT NULL DEFAULT 0,
+  average_score REAL NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_quality_snapshots_lookup ON quality_snapshots(source_id, snapshot_type, created_at DESC);
+
 -- Create triggers for automatic updated_at timestamps
 CREATE TRIGGER IF NOT EXISTS update_media_items_timestamp
 AFTER UPDATE ON media_items

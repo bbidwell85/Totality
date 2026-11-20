@@ -37,6 +37,8 @@ export async function analyzeAlbumQuality(
     : null
 
   let processed = 0
+  const tierCounts: Record<string, number> = {}
+  const qualCounts: Record<string, number> = {}
 
   db.startBatch()
   try {
@@ -47,10 +49,31 @@ export async function analyzeAlbumQuality(
       const qualityScore = analyzer.analyzeMusicAlbum(album, tracks as MusicTrack[])
       await db.upsertMusicQualityScore(qualityScore)
 
+      tierCounts[qualityScore.quality_tier] = (tierCounts[qualityScore.quality_tier] || 0) + 1
+      const q = (qualityScore.tier_quality || 'MEDIUM').toUpperCase()
+      qualCounts[q] = (qualCounts[q] || 0) + 1
+
       processed++
       onProgress?.(processed, albums.length)
     }
   } finally {
     await db.endBatch()
+  }
+
+  // Record music quality snapshot for trend tracking
+  if (processed > 0) {
+    try {
+      const high = qualCounts['HIGH'] || 0
+      const med = qualCounts['MEDIUM'] || 0
+      const low = qualCounts['LOW'] || 0
+      db.recordQualitySnapshot(sourceId || '', 'music', {
+        tierDistribution: tierCounts,
+        qualityDistribution: qualCounts,
+        totalItems: processed,
+        averageScore: Math.round((high * 100 + med * 50 + low * 25) / processed),
+      })
+    } catch (err) {
+      console.error('[MusicQualityAnalyzer] Failed to record quality snapshot:', err)
+    }
   }
 }

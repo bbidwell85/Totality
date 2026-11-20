@@ -274,6 +274,10 @@ export interface DatabaseServiceInterface {
   getPersonCompleteness(personType?: string, sourceId?: string): Array<Record<string, unknown>>
   deletePersonCompleteness(id: number): void | Promise<void>
 
+  // --- Quality Snapshots ---
+  recordQualitySnapshot(sourceId: string, snapshotType: 'video' | 'music', data: { tierDistribution: Record<string, number>; qualityDistribution: Record<string, number>; totalItems: number; averageScore: number }): void
+  getQualitySnapshots(sourceId: string | undefined, snapshotType: 'video' | 'music', limit?: number): import('../types/database').QualitySnapshot[]
+
   // --- Metadata Matching ---
   updateSeriesMatch(seriesTitle: string, newTmdbId: string, sourceId: string, newTitle?: string, posterUrl?: string): void | Promise<void>
   updateMovieMatch(mediaItemId: number, tmdbId: string, posterUrl?: string, title?: string, year?: number): void | Promise<void>

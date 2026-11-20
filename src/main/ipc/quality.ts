@@ -81,5 +81,14 @@ export function registerQualityHandlers() {
     }
   })
 
+  ipcMain.handle('quality:getSnapshots', async (_event, sourceId?: unknown, snapshotType?: unknown) => {
+    const { z } = await import('zod')
+    const validSourceId = sourceId !== undefined && sourceId !== null
+      ? validateInput(OptionalSourceIdSchema, sourceId, 'quality:getSnapshots')
+      : undefined
+    const validType = validateInput(z.enum(['video', 'music']), snapshotType, 'quality:getSnapshots')
+    return getDatabase().getQualitySnapshots(validSourceId, validType)
+  })
+
   console.log('Quality analysis IPC handlers registered')
 }

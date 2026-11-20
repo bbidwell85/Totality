@@ -332,6 +332,18 @@ export class BetterSQLiteService {
       // Watch history
       'ALTER TABLE media_items ADD COLUMN play_count INTEGER NOT NULL DEFAULT 0',
       'ALTER TABLE media_items ADD COLUMN last_watched_at TEXT',
+      // Quality trend snapshots
+      `CREATE TABLE IF NOT EXISTS quality_snapshots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source_id TEXT NOT NULL DEFAULT '',
+        snapshot_type TEXT NOT NULL CHECK(snapshot_type IN ('video', 'music')),
+        tier_distribution TEXT NOT NULL DEFAULT '{}',
+        quality_distribution TEXT NOT NULL DEFAULT '{}',
+        total_items INTEGER NOT NULL DEFAULT 0,
+        average_score REAL NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`,
+      'CREATE INDEX IF NOT EXISTS idx_quality_snapshots_lookup ON quality_snapshots(source_id, snapshot_type, created_at DESC)',
     ]
 
     for (const statement of alterStatements) {
@@ -6792,5 +6804,53 @@ WHERE m.type = 'episode' AND m.series_title = ?`
   deletePersonCompleteness(id: number): void {
     if (!this.db) return
     this.db.prepare('DELETE FROM person_completeness WHERE id = ?').run(id)
+  }
+
+  // ============================================================================
+  // QUALITY SNAPSHOTS
+  // ============================================================================
+
+  recordQualitySnapshot(
+    sourceId: string,
+    snapshotType: 'video' | 'music',
+    data: { tierDistribution: Record<string, number>; qualityDistribution: Record<string, number>; totalItems: number; averageScore: number }
+  ): void {
+    if (!this.db) return
+    const today = new Date().toISOString().split('T')[0]
+    const tierJson = JSON.stringify(data.tierDistribution)
+    const qualJson = JSON.stringify(data.qualityDistribution)
+
+    // Upsert: one snapshot per source/type/day
+    const existing = this.db.prepare(
+      `SELECT id FROM quality_snapshots WHERE source_id = ? AND snapshot_type = ? AND date(created_at) = ?`
+    ).get(sourceId || '', snapshotType, today) as { id: number } | undefined
+
+    if (existing) {
+      this.db.prepare(
+        `UPDATE quality_snapshots SET tier_distribution = ?, quality_distribution = ?, total_items = ?, average_score = ?, created_at = datetime('now') WHERE id = ?`
+      ).run(tierJson, qualJson, data.totalItems, data.averageScore, existing.id)
+    } else {
+      this.db.prepare(
+        `INSERT INTO quality_snapshots (source_id, snapshot_type, tier_distribution, quality_distribution, total_items, average_score) VALUES (?, ?, ?, ?, ?, ?)`
+      ).run(sourceId || '', snapshotType, tierJson, qualJson, data.totalItems, data.averageScore)
+    }
+
+    // Retention: delete snapshots older than 365 days
+    this.db.prepare(
+      `DELETE FROM quality_snapshots WHERE source_id = ? AND snapshot_type = ? AND created_at < datetime('now', '-365 days')`
+    ).run(sourceId || '', snapshotType)
+  }
+
+  getQualitySnapshots(sourceId: string | undefined, snapshotType: 'video' | 'music', limit = 30): import('../types/database').QualitySnapshot[] {
+    if (!this.db) return []
+    if (sourceId) {
+      return this.db.prepare(
+        `SELECT * FROM quality_snapshots WHERE source_id = ? AND snapshot_type = ? ORDER BY created_at ASC LIMIT ?`
+      ).all(sourceId, snapshotType, limit) as import('../types/database').QualitySnapshot[]
+    }
+    // Global: return all snapshots grouped by date (latest per day)
+    return this.db.prepare(
+      `SELECT * FROM quality_snapshots WHERE snapshot_type = ? ORDER BY created_at ASC LIMIT ?`
+    ).all(snapshotType, limit) as import('../types/database').QualitySnapshot[]
   }
 }
