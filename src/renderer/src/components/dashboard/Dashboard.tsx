@@ -17,7 +17,7 @@ import {
   emitDismissUpgrade,
   emitDismissCollectionMovie,
 } from '../../utils/dismissEvents'
-import { applyCollectionFilters, applySeriesFilters, applyArtistFilters, parseAutoRules, filterMissingMoviesByRules, filterMissingEpisodesByRules } from '../../utils/completenessFilters'
+import { applyCollectionFilters, applySeriesFilters, applyArtistFilters } from '../../utils/completenessFilters'
 import { AnimatedNumber } from '../ui/AnimatedNumber'
 import QualityTrendChart from './QualityTrendChart'
 import { Button } from '../ui/Button'
@@ -240,10 +240,9 @@ export function Dashboard({
         window.electronAPI.getSetting(SETTING_KEYS.dashboard_collection_sort),
         window.electronAPI.getSetting(SETTING_KEYS.dashboard_series_sort),
         window.electronAPI.getSetting(SETTING_KEYS.dashboard_artist_sort),
-        window.electronAPI.getSetting(SETTING_KEYS.auto_dismiss_rules),
         window.electronAPI.getSetting(SETTING_KEYS.dashboard_person_sort),
         window.electronAPI.getSetting(SETTING_KEYS.collection_theatrical_lag_days),
-        // Bento card stats (9-10)
+        // Bento card stats (8-9)
         window.electronAPI.getLibraryStats(sourceId),
         window.electronAPI.musicGetStats(sourceId),
       ])
@@ -254,10 +253,8 @@ export function Dashboard({
       const collSort = val(tier1[3], null)
       const serSort = val(tier1[4], null)
       const artSort = val(tier1[5], null)
-      const autoRulesJson = val(tier1[6], null) as string | null
-      const autoRules = parseAutoRules(autoRulesJson)
-      const personSort = val(tier1[7], null) as string | null
-      const lagDaysVal = val(tier1[8], null) as string | null
+      const personSort = val(tier1[6], null) as string | null
+      const lagDaysVal = val(tier1[7], null) as string | null
 
       const epsEnabled = epsSettingVal !== 'false'
       const singlesEnabled = singlesSettingVal !== 'false'
@@ -280,8 +277,8 @@ export function Dashboard({
       // Discard if a newer request has started
       if (requestId !== requestIdRef.current) return
 
-      setLibraryStats(val(tier1[9], null) as typeof libraryStats)
-      setMusicStats(val(tier1[10], null) as typeof musicStats)
+      setLibraryStats(val(tier1[8], null) as typeof libraryStats)
+      setMusicStats(val(tier1[9], null) as typeof musicStats)
 
       // Show UI with stats — remove skeleton
       setIsLoading(false)
@@ -350,17 +347,9 @@ export function Dashboard({
       setTvUpgrades(sortUpgrades(tvUpgradeData.filter(e => !excludedUpgradeIds.has(e.id))))
       setMusicUpgrades(sortUpgrades((musicUpgradeData || []).filter(m => !excludedUpgradeIds.has(m.id))))
 
-      // Filter collections, series, and artists using shared utility functions + auto rules
+      // Filter collections, series, and artists using shared utility functions
       const filteredCollections = collectionsData
-        .map(c => {
-          const filtered = applyCollectionFilters(c, excludedCollectionMovies, theatricalCutoff)
-          if (autoRules.length === 0) return filtered
-          const ruledMissing = filterMissingMoviesByRules(filtered.missing_movies || [], autoRules)
-          if (ruledMissing.length === (filtered.missing_movies || []).length) return filtered
-          const removed = (filtered.missing_movies || []).length - ruledMissing.length
-          const newTotal = filtered.total_movies - removed
-          return { ...filtered, missing_movies: ruledMissing, total_movies: newTotal, completeness_percentage: newTotal > 0 ? Math.round((filtered.owned_movies / newTotal) * 100) : 100 }
-        })
+        .map(c => applyCollectionFilters(c, excludedCollectionMovies, theatricalCutoff))
         .filter(c => c.total_movies > 1 && c.completeness_percentage < 100)
         .sort((a, b) => {
           if (effectiveCollSort === 'completeness') return b.completeness_percentage - a.completeness_percentage
@@ -370,15 +359,7 @@ export function Dashboard({
       setCollections(filteredCollections)
 
       const sortedSeries = seriesData
-        .map(s => {
-          const filtered = applySeriesFilters(s, excludedSeriesEpisodes)
-          if (autoRules.length === 0) return filtered
-          const ruledMissing = filterMissingEpisodesByRules(filtered.missing_episodes || [], autoRules)
-          if (ruledMissing.length === (filtered.missing_episodes || []).length) return filtered
-          const removed = (filtered.missing_episodes || []).length - ruledMissing.length
-          const newTotal = Math.max(filtered.owned_episodes, filtered.total_episodes - removed)
-          return { ...filtered, missing_episodes: ruledMissing, total_episodes: newTotal, completeness_percentage: newTotal > 0 ? Math.round((filtered.owned_episodes / newTotal) * 100) : 100 }
-        })
+        .map(s => applySeriesFilters(s, excludedSeriesEpisodes))
         .filter(s => s.completeness_percentage < 100)
         .sort((a, b) => {
           if (effectiveSerSort === 'completeness') return b.completeness_percentage - a.completeness_percentage

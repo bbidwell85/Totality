@@ -15,6 +15,7 @@
  */
 
 import { getDatabase } from '../../database/getDatabase'
+import { SETTING_KEYS } from '../../../shared/settingKeys'
 
 // ============================================================================
 // NFS MOUNT MAPPINGS
@@ -31,7 +32,7 @@ function getNfsMountMappings(): Record<string, string> {
   if (cachedNfsMappings === null) {
     try {
       const db = getDatabase()
-      const mappingsJson = db.getSetting('nfs_mount_mappings')
+      const mappingsJson = db.getSetting(SETTING_KEYS.nfs_mount_mappings)
       cachedNfsMappings = mappingsJson ? JSON.parse(mappingsJson) : {}
     } catch {
       cachedNfsMappings = {}

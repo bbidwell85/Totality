@@ -13,6 +13,7 @@ import {
   TMDBGenreListResponse,
 } from '../types/tmdb'
 import { getDatabase } from '../database/getDatabase'
+import { SETTING_KEYS } from '../../shared/settingKeys'
 import { getLoggingService } from './LoggingService'
 import { RateLimiters, SlidingWindowRateLimiter } from './utils/RateLimiter'
 import { retryWithBackoff, getRateLimitRetryAfter } from './utils/retryWithBackoff'
@@ -43,7 +44,7 @@ export class TMDBService {
    */
   async initialize(): Promise<void> {
     const db = getDatabase()
-    const setting = db.getSetting('tmdb_api_key')
+    const setting = db.getSetting(SETTING_KEYS.tmdb_api_key)
     this.apiKey = setting || null
 
     if (!this.apiKey || this.apiKey === '') {
@@ -56,7 +57,7 @@ export class TMDBService {
    */
   refreshApiKey(): void {
     const db = getDatabase()
-    const setting = db.getSetting('tmdb_api_key')
+    const setting = db.getSetting(SETTING_KEYS.tmdb_api_key)
     this.apiKey = setting || null
   }
 

@@ -83,6 +83,7 @@ import {
 } from '../utils/ProviderUtils'
 import { getFileNameParser } from '../../services/FileNameParser'
 import type { AudioStreamInfo } from '../base/MediaProvider'
+import { SETTING_KEYS } from '../../../shared/settingKeys'
 
 // Type for audio stream query result
 interface KodiAudioStream {
@@ -1175,7 +1176,7 @@ export class KodiLocalProvider implements MediaProvider {
       await analyzer.loadThresholdsFromDatabase()
 
       // Check FFprobe availability (respects user setting)
-      const ffprobeEnabled = db.getSetting('ffprobe_enabled') !== 'false'
+      const ffprobeEnabled = db.getSetting(SETTING_KEYS.ffprobe_enabled) !== 'false'
       const ffprobeAvailable = ffprobeEnabled && this.useFFprobeAnalysis && await this.isFFprobeAvailable()
 
       console.log(`[KodiLocalProvider ${this.sourceId}] Targeted scan - FFprobe: ${ffprobeAvailable ? 'enabled' : 'disabled'}`)

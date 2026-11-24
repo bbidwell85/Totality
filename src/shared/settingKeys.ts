@@ -8,7 +8,6 @@ export const SETTING_KEYS = {
   completeness_include_singles: 'completeness_include_singles',
   exclude_empty_seasons: 'exclude_empty_seasons',
   collection_theatrical_lag_days: 'collection_theatrical_lag_days',
-  auto_dismiss_rules: 'auto_dismiss_rules',
 
   // API keys & services
   tmdb_api_key: 'tmdb_api_key',

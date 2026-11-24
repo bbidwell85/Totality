@@ -54,6 +54,8 @@ function Tooltip({ label, children }: { label: string; children: ReactNode }) {
   const [visible, setVisible] = useState(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current) }, [])
+
   const show = () => { timerRef.current = setTimeout(() => setVisible(true), 400) }
   const hide = () => { if (timerRef.current) clearTimeout(timerRef.current); setVisible(false) }
 

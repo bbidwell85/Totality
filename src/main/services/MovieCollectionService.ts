@@ -10,6 +10,7 @@ import {
 } from './utils/ProgressTracker'
 import type { MovieCollection, MissingMovie, MediaItem } from '../types/database'
 import type { TMDBCollection, TMDBMovieDetails } from '../types/tmdb'
+import { SETTING_KEYS } from '../../shared/settingKeys'
 
 /** Progress phases for collection analysis */
 export type CollectionAnalysisPhase = 'scanning' | 'fetching' | 'complete'
@@ -383,14 +384,14 @@ export class MovieCollectionService extends CancellableOperation {
     const tmdb = getTMDBService()
 
     // If previous analysis was cancelled (incomplete), force full re-analysis
-    if (skipRecentlyAnalyzed && db.getSetting('collection_analysis_incomplete') === 'true') {
+    if (skipRecentlyAnalyzed && db.getSetting(SETTING_KEYS.collection_analysis_incomplete) === 'true') {
       console.log('[MovieCollectionService] Previous analysis was incomplete, forcing full re-analysis')
       skipRecentlyAnalyzed = false
-      db.deleteSetting('collection_analysis_incomplete')
+      db.deleteSetting(SETTING_KEYS.collection_analysis_incomplete)
     }
 
     // Check if TMDB API key is configured
-    const tmdbApiKey = db.getSetting('tmdb_api_key')
+    const tmdbApiKey = db.getSetting(SETTING_KEYS.tmdb_api_key)
     if (!tmdbApiKey) {
       console.log('[MovieCollectionService] TMDB API key not configured, cannot analyze collections')
       throw new Error('TMDB API key not configured. Please add your API key in Settings.')
@@ -727,10 +728,10 @@ export class MovieCollectionService extends CancellableOperation {
         console.log(`[MovieCollectionService] Removed ${removedStale} stale collections`)
       }
       // Clear incomplete flag on successful completion
-      db.deleteSetting('collection_analysis_incomplete')
+      db.deleteSetting(SETTING_KEYS.collection_analysis_incomplete)
     } else {
       // Mark analysis as incomplete so next run forces full re-analysis
-      db.setSetting('collection_analysis_incomplete', 'true')
+      db.setSetting(SETTING_KEYS.collection_analysis_incomplete, 'true')
     }
 
     onProgress?.({

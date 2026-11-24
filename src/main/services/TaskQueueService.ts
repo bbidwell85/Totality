@@ -23,6 +23,7 @@ import { getLiveMonitoringService } from './LiveMonitoringService'
 import { PlexProvider } from '../providers/plex/PlexProvider'
 import { JellyfinEmbyBase } from '../providers/jellyfin-emby/JellyfinEmbyBase'
 import { KodiProvider } from '../providers/kodi/KodiProvider'
+import { SETTING_KEYS } from '../../shared/settingKeys'
 import { KodiLocalProvider } from '../providers/kodi/KodiLocalProvider'
 import type { ScanResult } from '../providers/base/MediaProvider'
 import { getWishlistCompletionService } from './WishlistCompletionService'
@@ -1144,7 +1145,7 @@ export class TaskQueueService {
             (l: { isEnabled: boolean }) => l.isEnabled
           )
 
-      const tmdbApiKey = db.getSetting('tmdb_api_key')
+      const tmdbApiKey = db.getSetting(SETTING_KEYS.tmdb_api_key)
 
       for (const lib of libraries) {
         if (lib.libraryType === 'show' && tmdbApiKey) {

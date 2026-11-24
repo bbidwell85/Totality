@@ -1,8 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import {
-  parseAutoRules,
-  filterMissingMoviesByRules,
-  filterMissingEpisodesByRules,
   buildTheatricalCutoff,
   applyCollectionFilters,
   applySeriesFilters,
@@ -11,98 +8,6 @@ import {
 import type { MovieCollectionData, SeriesCompletenessData, ArtistCompletenessData } from '../../src/renderer/src/components/library/types'
 
 describe('completenessFilters', () => {
-  // ==========================================================================
-  // parseAutoRules
-  // ==========================================================================
-  describe('parseAutoRules', () => {
-    it('returns empty array for null', () => {
-      expect(parseAutoRules(null)).toEqual([])
-    })
-
-    it('returns empty array for empty string', () => {
-      expect(parseAutoRules('')).toEqual([])
-    })
-
-    it('returns empty array for invalid JSON', () => {
-      expect(parseAutoRules('not json')).toEqual([])
-    })
-
-    it('parses valid JSON array', () => {
-      const rules = [{ id: '1', field: 'year', operator: 'lt', value: 1990 }]
-      expect(parseAutoRules(JSON.stringify(rules))).toEqual(rules)
-    })
-  })
-
-  // ==========================================================================
-  // filterMissingMoviesByRules
-  // ==========================================================================
-  describe('filterMissingMoviesByRules', () => {
-    const movies = [
-      { tmdb_id: '1', title: 'Old Movie', year: 1980 },
-      { tmdb_id: '2', title: 'New Movie', year: 2020 },
-      { tmdb_id: '3', title: 'Classic Film', year: 1960 },
-    ]
-
-    it('returns all when no rules', () => {
-      expect(filterMissingMoviesByRules(movies, [])).toBe(movies)
-    })
-
-    it('filters by year lt', () => {
-      const rules = [{ id: '1', field: 'year' as const, operator: 'lt' as const, value: 1970 }]
-      const result = filterMissingMoviesByRules(movies, rules)
-      expect(result).toHaveLength(2)
-      expect(result.map(m => m.tmdb_id)).toEqual(['1', '2'])
-    })
-
-    it('filters by year gt', () => {
-      const rules = [{ id: '1', field: 'year' as const, operator: 'gt' as const, value: 2010 }]
-      const result = filterMissingMoviesByRules(movies, rules)
-      expect(result).toHaveLength(2)
-      expect(result.map(m => m.tmdb_id)).toEqual(['1', '3'])
-    })
-
-    it('filters by title contains (case insensitive)', () => {
-      const rules = [{ id: '1', field: 'title' as const, operator: 'contains' as const, value: 'classic' }]
-      const result = filterMissingMoviesByRules(movies, rules)
-      expect(result).toHaveLength(2)
-      expect(result.map(m => m.title)).toEqual(['Old Movie', 'New Movie'])
-    })
-
-    it('combines multiple rules (OR logic)', () => {
-      const rules = [
-        { id: '1', field: 'year' as const, operator: 'lt' as const, value: 1970 },
-        { id: '2', field: 'title' as const, operator: 'contains' as const, value: 'old' },
-      ]
-      const result = filterMissingMoviesByRules(movies, rules)
-      expect(result).toHaveLength(1)
-      expect(result[0].title).toBe('New Movie')
-    })
-  })
-
-  // ==========================================================================
-  // filterMissingEpisodesByRules
-  // ==========================================================================
-  describe('filterMissingEpisodesByRules', () => {
-    it('returns all when no rules', () => {
-      const episodes = [{ season_number: 1, episode_number: 1 }]
-      expect(filterMissingEpisodesByRules(episodes, [])).toBe(episodes)
-    })
-
-    it('uses release_date when year is missing', () => {
-      const episodes = [
-        { season_number: 1, episode_number: 1, air_date: '1960-01-01' },
-        { season_number: 1, episode_number: 2, air_date: '2020-06-01' },
-      ]
-      const rules = [{ id: '1', field: 'year' as const, operator: 'lt' as const, value: 1970 }]
-      // MissingEpisode uses air_date but matchesAnyRule looks for release_date
-      // The filter function passes episodes directly, and matchesAnyRule checks item.release_date
-      // Since MissingEpisode doesn't have release_date, year check falls through
-      const result = filterMissingEpisodesByRules(episodes, rules)
-      // Since MissingEpisode has no year or release_date field, year rules won't match
-      expect(result).toHaveLength(2)
-    })
-  })
-
   // ==========================================================================
   // buildTheatricalCutoff
   // ==========================================================================

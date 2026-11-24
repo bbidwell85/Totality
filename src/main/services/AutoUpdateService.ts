@@ -10,6 +10,7 @@ import { autoUpdater, type UpdateInfo, type ProgressInfo } from 'electron-update
 import { safeSend } from '../ipc/utils/safeSend'
 import { emitNotificationCreated } from '../ipc/utils/notificationEmitter'
 import { getDatabaseServiceSync } from '../database/DatabaseFactory'
+import { SETTING_KEYS } from '../../shared/settingKeys'
 
 export type UpdateStatus =
   | 'idle'
@@ -197,7 +198,7 @@ export class AutoUpdateService {
     // Read setting from database
     try {
       const db = getDatabaseServiceSync()
-      const setting = db.getSetting('auto_update_enabled')
+      const setting = db.getSetting(SETTING_KEYS.auto_update_enabled)
       // Default to enabled if setting not present
       if (setting === 'false') {
         return

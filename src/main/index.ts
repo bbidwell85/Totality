@@ -188,7 +188,7 @@ function createWindow() {
     if (isQuitting) return
 
     const db = getDatabaseServiceSync()
-    const minimizeToTray = db.isInitialized ? db.getSetting('minimize_to_tray') : null
+    const minimizeToTray = db.isInitialized ? db.getSetting(SETTING_KEYS.minimize_to_tray) : null
 
     if (minimizeToTray === 'true') {
       event.preventDefault()
@@ -558,8 +558,8 @@ app.whenReady().then(async () => {
     setTrayUpdateCallback(() => updateTrayMenu())
 
     // Handle "start minimized to tray" setting
-    const startMinimized = db.getSetting('start_minimized_to_tray')
-    if (startMinimized === 'true' && db.getSetting('minimize_to_tray') === 'true') {
+    const startMinimized = db.getSetting(SETTING_KEYS.start_minimized_to_tray)
+    if (startMinimized === 'true' && db.getSetting(SETTING_KEYS.minimize_to_tray) === 'true') {
       win?.hide()
     }
 

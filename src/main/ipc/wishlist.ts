@@ -8,6 +8,7 @@ import type { WishlistItem } from '../types/database'
 import type { StoreRegion } from '../services/StoreSearchService'
 import { validateInput, PositiveIntSchema, WishlistItemSchema, WishlistFiltersSchema, SafeUrlSchema, StoreRegionSchema } from '../validation/schemas'
 import { z } from 'zod'
+import { SETTING_KEYS } from '../../shared/settingKeys'
 
 /**
  * Strip proxy-image prefix from URLs stored by web/mobile clients.
@@ -245,7 +246,7 @@ export function registerWishlistHandlers() {
       const validRegion = validateInput(StoreRegionSchema, region, 'wishlist:setRegion')
       storeService.setRegion(validRegion as StoreRegion)
       // Save to settings
-      await db.setSetting('store_region', validRegion)
+      await db.setSetting(SETTING_KEYS.store_region, validRegion)
       return { success: true }
     } catch (error) {
       console.error('Error setting store region:', error)
@@ -258,7 +259,7 @@ export function registerWishlistHandlers() {
    */
   ipcMain.handle('wishlist:getRegion', async () => {
     try {
-      const region = db.getSetting('store_region')
+      const region = db.getSetting(SETTING_KEYS.store_region)
       return region || 'us'
     } catch (error) {
       console.error('Error getting store region:', error)

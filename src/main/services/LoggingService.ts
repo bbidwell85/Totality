@@ -13,6 +13,7 @@ import { safeSend } from '../ipc/utils/safeSend'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import * as os from 'os'
+import { SETTING_KEYS } from '../../shared/settingKeys'
 
 export type LogLevel = 'verbose' | 'debug' | 'info' | 'warn' | 'error'
 
@@ -252,7 +253,7 @@ class LoggingService {
     try {
       if (this.dbGetter) {
         const db = this.dbGetter()
-        db.setSetting('verbose_logging_enabled', String(enabled))
+        db.setSetting(SETTING_KEYS.verbose_logging_enabled, String(enabled))
       }
     } catch { /* DB may not be ready */ }
   }
@@ -337,9 +338,9 @@ class LoggingService {
     try {
       if (!this.dbGetter) return
       const db = this.dbGetter()
-      const enabled = db.getSetting('file_logging_enabled')
-      const minLevel = db.getSetting('file_logging_min_level')
-      const retention = db.getSetting('log_retention_days')
+      const enabled = db.getSetting(SETTING_KEYS.file_logging_enabled)
+      const minLevel = db.getSetting(SETTING_KEYS.file_logging_min_level)
+      const retention = db.getSetting(SETTING_KEYS.log_retention_days)
 
       if (enabled !== null) this.fileLoggingEnabled = enabled !== 'false'
       if (minLevel && minLevel in LoggingService.LEVEL_PRIORITY) {
@@ -348,7 +349,7 @@ class LoggingService {
       if (retention) this.logRetentionDays = parseInt(retention, 10) || 7
 
       // Restore verbose setting
-      const verbose = db.getSetting('verbose_logging_enabled')
+      const verbose = db.getSetting(SETTING_KEYS.verbose_logging_enabled)
       if (verbose === 'true') this.verboseEnabled = true
     } catch {
       // DB may not be ready; use defaults (file logging stays disabled)

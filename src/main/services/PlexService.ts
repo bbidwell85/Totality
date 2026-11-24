@@ -14,6 +14,7 @@ import type {
   ScanProgress,
 } from '../types/plex'
 import type { MediaItem, AudioTrack } from '../types/database'
+import { SETTING_KEYS } from '../../shared/settingKeys'
 
 const PLEX_API_URL = 'https://plex.tv/api/v2'
 const CLIENT_IDENTIFIER = 'totality'
@@ -63,7 +64,7 @@ export class PlexService {
   private async loadAuthToken(): Promise<void> {
     try {
       const db = getDatabase()
-      const token = await db.getSetting('plex_token')
+      const token = await db.getSetting(SETTING_KEYS.plex_token)
       if (token) {
         this.authToken = token
       }
@@ -78,7 +79,7 @@ export class PlexService {
   private async saveAuthToken(token: string): Promise<void> {
     try {
       const db = getDatabase()
-      await db.setSetting('plex_token', token)
+      await db.setSetting(SETTING_KEYS.plex_token, token)
       this.authToken = token
     } catch (error) {
       console.error('Failed to save auth token:', error)
@@ -295,8 +296,8 @@ export class PlexService {
 
     // Save selected server to database
     const db = getDatabase()
-    await db.setSetting('plex_server_id', server.machineIdentifier)
-    await db.setSetting('plex_server_url', server.uri)
+    await db.setSetting(SETTING_KEYS.plex_server_id, server.machineIdentifier)
+    await db.setSetting(SETTING_KEYS.plex_server_url, server.uri)
 
     return true
   }
@@ -548,7 +549,7 @@ export class PlexService {
 
     // Remove stale items and update scan time
     await this.removeStaleItems(db, libraryType, scannedPlexIds)
-    await db.setSetting('last_scan_time', new Date().toISOString())
+    await db.setSetting(SETTING_KEYS.last_scan_time, new Date().toISOString())
 
     return scanned
   }
@@ -959,9 +960,9 @@ export class PlexService {
     this.selectedServer = null
 
     const db = getDatabase()
-    await db.setSetting('plex_token', '')
-    await db.setSetting('plex_server_id', '')
-    await db.setSetting('plex_server_url', '')
+    await db.setSetting(SETTING_KEYS.plex_token, '')
+    await db.setSetting(SETTING_KEYS.plex_server_id, '')
+    await db.setSetting(SETTING_KEYS.plex_server_url, '')
   }
 }
 

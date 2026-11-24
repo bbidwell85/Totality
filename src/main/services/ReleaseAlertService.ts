@@ -9,6 +9,7 @@ import { getDatabase } from '../database/getDatabase'
 import { getTMDBService } from './TMDBService'
 import { emitNotificationCreated } from '../ipc/utils/notificationEmitter'
 import { getLoggingService } from './LoggingService'
+import { SETTING_KEYS } from '../../shared/settingKeys'
 
 const RELEASE_TYPE_LABELS: Record<number, string> = {
   1: 'Premiere',
@@ -26,11 +27,11 @@ export class ReleaseAlertService {
   async start(): Promise<void> {
     const db = getDatabase()
     // Restore alerted IDs from previous sessions
-    const saved = db.getSetting('release_alert_sent_ids')
+    const saved = db.getSetting(SETTING_KEYS.release_alert_sent_ids)
     if (saved) {
       try { for (const id of JSON.parse(saved)) this.alertedIds.add(id) } catch { /* ignore corrupt data */ }
     }
-    const enabled = db.getSetting('release_alerts_enabled')
+    const enabled = db.getSetting(SETTING_KEYS.release_alerts_enabled)
     if (enabled !== 'true') return
 
     // Run initial check after a short delay to let app settle
@@ -64,14 +65,14 @@ export class ReleaseAlertService {
     const db = getDatabase()
     const tmdb = getTMDBService()
 
-    const daysAhead = parseInt(db.getSetting('release_alert_days_ahead') || '30', 10)
+    const daysAhead = parseInt(db.getSetting(SETTING_KEYS.release_alert_days_ahead) || '30', 10)
     const cutoffDate = new Date()
     cutoffDate.setDate(cutoffDate.getDate() + daysAhead)
     const cutoffStr = cutoffDate.toISOString().split('T')[0]
     const today = new Date().toISOString().split('T')[0]
 
     // Get user's region for country-specific release dates
-    const region = (db.getSetting('store_region') || 'US').toUpperCase()
+    const region = (db.getSetting(SETTING_KEYS.store_region) || 'US').toUpperCase()
 
     try {
       await tmdb.initialize()
@@ -159,7 +160,7 @@ export class ReleaseAlertService {
 
     // Persist alerted IDs (keep last 500 to prevent unbounded growth)
     const ids = [...this.alertedIds].slice(-500)
-    db.setSetting('release_alert_sent_ids', JSON.stringify(ids))
+    db.setSetting(SETTING_KEYS.release_alert_sent_ids, JSON.stringify(ids))
 
     return alertCount
   }

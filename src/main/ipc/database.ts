@@ -10,6 +10,7 @@ import { safeSend } from './utils/safeSend'
 import fs from 'fs/promises'
 import type { MediaItem } from '../types/database'
 import { validateInput, PositiveIntSchema, NonEmptyStringSchema, SettingKeySchema, SettingValueSchema, MediaItemFiltersSchema, TVShowFiltersSchema, MediaItemSchema, QualityScoreSchema, NfsMappingsSchema, ExportCSVOptionsSchema, AddExclusionSchema, OptionalSourceIdSchema, FilePathSchema, LetterOffsetSchema } from '../validation/schemas'
+import { SETTING_KEYS } from '../../shared/settingKeys'
 
 /**
  * Register all database-related IPC handlers
@@ -235,7 +236,7 @@ export function registerDatabaseHandlers() {
   // NFS Mount Mappings (for Kodi NFS path conversion)
   ipcMain.handle('settings:getNfsMappings', async () => {
     try {
-      const json = db.getSetting('nfs_mount_mappings')
+      const json = db.getSetting(SETTING_KEYS.nfs_mount_mappings)
       return json ? JSON.parse(json) : {}
     } catch (error) {
       console.error('Error getting NFS mappings:', error)
@@ -246,7 +247,7 @@ export function registerDatabaseHandlers() {
   ipcMain.handle('settings:setNfsMappings', async (_event, mappings: unknown) => {
     try {
       const validMappings = validateInput(NfsMappingsSchema, mappings, 'settings:setNfsMappings')
-      await db.setSetting('nfs_mount_mappings', JSON.stringify(validMappings))
+      await db.setSetting(SETTING_KEYS.nfs_mount_mappings, JSON.stringify(validMappings))
       invalidateNfsMappingsCache()
       return true
     } catch (error) {
@@ -509,7 +510,7 @@ export function registerDatabaseHandlers() {
   ipcMain.handle('sync:plex-watchlist', async () => {
     try {
       // Get Plex token from saved settings
-      const plexToken = db.getSetting('plex_token')
+      const plexToken = db.getSetting(SETTING_KEYS.plex_token)
       if (!plexToken) throw new Error('No Plex account connected. Add a Plex source first.')
       const { getWatchlistSyncService } = await import('../services/WatchlistSyncService')
       return await getWatchlistSyncService().syncPlex(plexToken)
@@ -534,7 +535,7 @@ export function registerDatabaseHandlers() {
 
   ipcMain.handle('sync:fetchPlex', async () => {
     try {
-      const plexToken = db.getSetting('plex_token')
+      const plexToken = db.getSetting(SETTING_KEYS.plex_token)
       if (!plexToken) throw new Error('No Plex account connected.')
       const { getWatchlistSyncService } = await import('../services/WatchlistSyncService')
       return await getWatchlistSyncService().fetchPlex(plexToken)
@@ -597,7 +598,7 @@ export function registerDatabaseHandlers() {
       console.log('[movie:searchTMDB] Got', response.results.length, 'results')
 
       // Transform results and enrich with physical/digital release dates
-      const region = (db.getSetting('store_region') || 'US').toUpperCase()
+      const region = (db.getSetting(SETTING_KEYS.store_region) || 'US').toUpperCase()
       const results = await Promise.all(response.results.slice(0, 10).map(async movie => {
         let physical_release_date: string | null = null
         try {
@@ -922,6 +923,7 @@ export function registerDatabaseHandlers() {
       console.log('[IPC db:removeExclusion] id:', validId)
       db.removeExclusion(validId)
       safeSend(BrowserWindow.getAllWindows()[0] || null, 'library:updated', { type: 'media' })
+      return true
     } catch (error) {
       console.error('Error removing exclusion:', error)
       throw error

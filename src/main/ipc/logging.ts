@@ -13,6 +13,7 @@ import { getLiveMonitoringService } from '../services/LiveMonitoringService'
 import { getDatabase } from '../database/getDatabase'
 import { getErrorMessage } from './utils'
 import { validateInput, BooleanSchema } from '../validation/schemas'
+import { SETTING_KEYS } from '../../shared/settingKeys'
 import type { LogLevel } from '../services/LoggingService'
 import { z } from 'zod'
 
@@ -149,9 +150,9 @@ export function registerLoggingHandlers(): void {
     try {
       const db = getDatabase()
       return {
-        enabled: db.getSetting('file_logging_enabled') !== 'false',
-        minLevel: (db.getSetting('file_logging_min_level') || 'info') as LogLevel,
-        retentionDays: parseInt(db.getSetting('log_retention_days') || '7', 10),
+        enabled: db.getSetting(SETTING_KEYS.file_logging_enabled) !== 'false',
+        minLevel: (db.getSetting(SETTING_KEYS.file_logging_min_level) || 'info') as LogLevel,
+        retentionDays: parseInt(db.getSetting(SETTING_KEYS.log_retention_days) || '7', 10),
       }
     } catch (error) {
       console.error('[IPC logs:getFileLoggingSettings] Error:', error)
@@ -163,9 +164,9 @@ export function registerLoggingHandlers(): void {
     try {
       const valid = validateInput(FileLoggingSettingsSchema, settings, 'logs:setFileLoggingSettings')
       const db = getDatabase()
-      if (valid.enabled !== undefined) db.setSetting('file_logging_enabled', String(valid.enabled))
-      if (valid.minLevel !== undefined) db.setSetting('file_logging_min_level', valid.minLevel)
-      if (valid.retentionDays !== undefined) db.setSetting('log_retention_days', String(valid.retentionDays))
+      if (valid.enabled !== undefined) db.setSetting(SETTING_KEYS.file_logging_enabled, String(valid.enabled))
+      if (valid.minLevel !== undefined) db.setSetting(SETTING_KEYS.file_logging_min_level, valid.minLevel)
+      if (valid.retentionDays !== undefined) db.setSetting(SETTING_KEYS.log_retention_days, String(valid.retentionDays))
       getLoggingService().updateFileLoggingSettings(valid)
       return { success: true }
     } catch (error) {

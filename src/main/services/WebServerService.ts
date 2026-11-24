@@ -153,7 +153,7 @@ export class WebServerService {
   private loadPersistedSessions(): void {
     try {
       const db = getDatabase()
-      let raw = db.getSetting('web_sessions')
+      let raw = db.getSetting(SETTING_KEYS.web_sessions)
       if (!raw) return
       // Decrypt if encrypted (ENC: prefix)
       raw = getCredentialEncryptionService().decryptSetting('web_sessions', raw)
@@ -177,7 +177,7 @@ export class WebServerService {
       const entries = Array.from(this.sessions.entries())
       const json = JSON.stringify(entries)
       const encrypted = getCredentialEncryptionService().encryptSetting('web_sessions', json)
-      db.setSetting('web_sessions', encrypted)
+      db.setSetting(SETTING_KEYS.web_sessions, encrypted)
     } catch (err) {
       console.warn('[WebServer] Failed to persist sessions:', (err as Error).message)
     }

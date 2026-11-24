@@ -34,6 +34,7 @@ import {
   SourceChangeEvent,
   ChangedItem,
 } from '../types/monitoring'
+import { SETTING_KEYS } from '../../shared/settingKeys'
 
 // Media file extensions to watch
 const MEDIA_EXTENSIONS = new Set([
@@ -136,13 +137,13 @@ export class LiveMonitoringService {
     await detectWindowsNetworkDrivesAsync()
 
     const db = getDatabase()
-    const enabled = db.getSetting('monitoring_enabled')
+    const enabled = db.getSetting(SETTING_KEYS.monitoring_enabled)
     this.config.enabled = enabled === 'true'
 
-    const startOnLaunch = db.getSetting('monitoring_start_on_launch')
+    const startOnLaunch = db.getSetting(SETTING_KEYS.monitoring_start_on_launch)
     this.config.startOnLaunch = startOnLaunch !== 'false' // Default true
 
-    const pauseDuringManualScan = db.getSetting('monitoring_pause_during_scan')
+    const pauseDuringManualScan = db.getSetting(SETTING_KEYS.monitoring_pause_during_scan)
     this.config.pauseDuringManualScan = pauseDuringManualScan !== 'false' // Default true
 
     // Load per-provider intervals
@@ -197,13 +198,13 @@ export class LiveMonitoringService {
     // Persist to database
     const db = getDatabase()
     if (config.enabled !== undefined) {
-      await db.setSetting('monitoring_enabled', config.enabled.toString())
+      await db.setSetting(SETTING_KEYS.monitoring_enabled, config.enabled.toString())
     }
     if (config.startOnLaunch !== undefined) {
-      await db.setSetting('monitoring_start_on_launch', config.startOnLaunch.toString())
+      await db.setSetting(SETTING_KEYS.monitoring_start_on_launch, config.startOnLaunch.toString())
     }
     if (config.pauseDuringManualScan !== undefined) {
-      await db.setSetting('monitoring_pause_during_scan', config.pauseDuringManualScan.toString())
+      await db.setSetting(SETTING_KEYS.monitoring_pause_during_scan, config.pauseDuringManualScan.toString())
     }
     if (config.pollingIntervals) {
       for (const [provider, interval] of Object.entries(config.pollingIntervals)) {
@@ -1268,7 +1269,7 @@ export class LiveMonitoringService {
    */
   private autoAnalyzeCompleteness(sourceId: string, events: SourceChangeEvent[]): void {
     const db = getDatabase()
-    const tmdbApiKey = db.getSetting('tmdb_api_key')
+    const tmdbApiKey = db.getSetting(SETTING_KEYS.tmdb_api_key)
 
     const libraries = db.getSourceLibraries(sourceId) as Array<{
       libraryId: string; libraryName: string; libraryType: string; isEnabled: boolean

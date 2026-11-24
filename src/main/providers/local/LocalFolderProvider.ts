@@ -32,6 +32,7 @@ import type {
   ProviderType,
   AudioStreamInfo,
 } from '../base/MediaProvider'
+import { SETTING_KEYS } from '../../../shared/settingKeys'
 import type { MediaItem, MediaItemVersion, AudioTrack } from '../../types/database'
 import { extractVersionNames } from '../utils/VersionNaming'
 import { scoreVersion } from '../utils/ProviderUtils'
@@ -458,13 +459,13 @@ export class LocalFolderProvider implements MediaProvider {
       await analyzer.loadThresholdsFromDatabase()
 
       // Check both FFprobe availability AND user setting (default to enabled if not set)
-      const ffprobeEnabled = db.getSetting('ffprobe_enabled') !== 'false'
+      const ffprobeEnabled = db.getSetting(SETTING_KEYS.ffprobe_enabled) !== 'false'
       const ffprobeAvailable = ffprobeEnabled && await fileAnalyzer.isAvailable()
       const tmdbConfigured = await this.isTMDBConfigured()
 
       // Parallel FFprobe settings
-      const ffprobeParallelEnabled = db.getSetting('ffprobe_parallel_enabled') !== 'false'
-      const ffprobeBatchSize = parseInt(db.getSetting('ffprobe_batch_size') || '25', 10)
+      const ffprobeParallelEnabled = db.getSetting(SETTING_KEYS.ffprobe_parallel_enabled) !== 'false'
+      const ffprobeBatchSize = parseInt(db.getSetting(SETTING_KEYS.ffprobe_batch_size) || '25', 10)
 
       const scannedFilePaths = new Set<string>()
       const scanType = libraryType === 'movies' ? 'movie' : 'episode'
@@ -822,7 +823,7 @@ export class LocalFolderProvider implements MediaProvider {
       await analyzer.loadThresholdsFromDatabase()
 
       // Check both FFprobe availability AND user setting (default to enabled if not set)
-      const ffprobeEnabled = db.getSetting('ffprobe_enabled') !== 'false'
+      const ffprobeEnabled = db.getSetting(SETTING_KEYS.ffprobe_enabled) !== 'false'
       const ffprobeAvailable = ffprobeEnabled && await fileAnalyzer.isAvailable()
       const tmdbConfigured = await this.isTMDBConfigured()
       const scanType = libraryType === 'movies' ? 'movie' : 'episode'
@@ -1018,7 +1019,7 @@ export class LocalFolderProvider implements MediaProvider {
       const parser = getFileNameParser()
 
       // Check both FFprobe availability AND user setting (default to enabled if not set)
-      const ffprobeEnabled = db.getSetting('ffprobe_enabled') !== 'false'
+      const ffprobeEnabled = db.getSetting(SETTING_KEYS.ffprobe_enabled) !== 'false'
       const ffprobeAvailable = ffprobeEnabled && await fileAnalyzer.isAvailable()
 
       // Filter to only valid audio files that exist
@@ -1334,7 +1335,7 @@ export class LocalFolderProvider implements MediaProvider {
   private async isTMDBConfigured(): Promise<boolean> {
     try {
       const db = getDatabase()
-      const apiKey = await db.getSetting('tmdb_api_key')
+      const apiKey = await db.getSetting(SETTING_KEYS.tmdb_api_key)
       return !!apiKey && apiKey.length > 0
     } catch {
       return false
@@ -1347,7 +1348,7 @@ export class LocalFolderProvider implements MediaProvider {
   private async isMusicBrainzNameCorrectionEnabled(): Promise<boolean> {
     try {
       const db = getDatabase()
-      const setting = db.getSetting('musicbrainz_name_correction')
+      const setting = db.getSetting(SETTING_KEYS.musicbrainz_name_correction)
       // Default to true if not set
       return setting !== 'false'
     } catch {
@@ -2146,15 +2147,15 @@ export class LocalFolderProvider implements MediaProvider {
       const parser = getFileNameParser()
 
       // Check both FFprobe availability AND user setting (default to enabled if not set)
-      const ffprobeEnabled = db.getSetting('ffprobe_enabled') !== 'false'
+      const ffprobeEnabled = db.getSetting(SETTING_KEYS.ffprobe_enabled) !== 'false'
       const ffprobeAvailable = ffprobeEnabled && await fileAnalyzer.isAvailable()
       const mbNameCorrectionEnabled = await this.isMusicBrainzNameCorrectionEnabled()
       const scannedFilePaths = new Set<string>()
       const mbArtistNameCache = new Map<string, string>() // parsed name -> canonical name
 
       // Parallel FFprobe settings
-      const ffprobeParallelEnabled = db.getSetting('ffprobe_parallel_enabled') !== 'false'
-      const ffprobeBatchSize = parseInt(db.getSetting('ffprobe_batch_size') || '50', 10)
+      const ffprobeParallelEnabled = db.getSetting(SETTING_KEYS.ffprobe_parallel_enabled) !== 'false'
+      const ffprobeBatchSize = parseInt(db.getSetting(SETTING_KEYS.ffprobe_batch_size) || '50', 10)
 
       if (mbNameCorrectionEnabled) {
         console.log(`[LocalFolderProvider ${this.sourceId}] MusicBrainz name correction enabled`)
