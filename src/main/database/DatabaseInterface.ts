@@ -51,6 +51,8 @@ export interface DatabaseServiceInterface {
   getMediaItemByPath(filePath: string): MediaItem | null
   getMediaItemByProviderId(providerId: string, sourceId?: string): MediaItem | null
   getMediaItemsByTmdbIds(tmdbIds: string[]): Map<string, MediaItem>
+  checkOwnershipByTmdbIds(movieTmdbIds: string[], tvTmdbIds: string[]): Map<string, MediaItem>
+  findMediaItemByTitle(title: string, year?: number): MediaItem | undefined
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   countMediaItems(filters?: any): number
   getMediaItemsCountBySource(sourceId: string): number

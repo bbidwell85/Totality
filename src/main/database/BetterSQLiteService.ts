@@ -6486,6 +6486,67 @@ WHERE m.type = 'episode' AND m.series_title = ?`
   }
 
   /**
+   * Ownership check with separate movie/TV handling.
+   * Movies match by tmdb_id, TV shows match by series_tmdb_id.
+   * Returns Map keyed by the searched TMDB ID.
+   */
+  checkOwnershipByTmdbIds(movieTmdbIds: string[], tvTmdbIds: string[]): Map<string, MediaItem> {
+    if (!this.db) throw new Error('Database not initialized')
+    const result = new Map<string, MediaItem>()
+
+    const batchSize = 500
+
+    // Movies: match by tmdb_id on movie items
+    for (let i = 0; i < movieTmdbIds.length; i += batchSize) {
+      const batch = movieTmdbIds.slice(i, i + batchSize)
+      const placeholders = batch.map(() => '?').join(',')
+      const stmt = this.db.prepare(
+        `SELECT * FROM media_items WHERE tmdb_id IN (${placeholders}) AND type = 'movie' LIMIT ${batch.length}`
+      )
+      const rows = stmt.all(...batch) as MediaItem[]
+      for (const row of rows) {
+        if (row.tmdb_id && !result.has(row.tmdb_id)) {
+          result.set(row.tmdb_id, row)
+        }
+      }
+    }
+
+    // TV shows: match by series_tmdb_id (one representative episode per show)
+    for (let i = 0; i < tvTmdbIds.length; i += batchSize) {
+      const batch = tvTmdbIds.slice(i, i + batchSize)
+      const placeholders = batch.map(() => '?').join(',')
+      const stmt = this.db.prepare(
+        `SELECT * FROM media_items WHERE series_tmdb_id IN (${placeholders}) GROUP BY series_tmdb_id`
+      )
+      const rows = stmt.all(...batch) as MediaItem[]
+      for (const row of rows) {
+        if (row.series_tmdb_id && !result.has(row.series_tmdb_id)) {
+          result.set(row.series_tmdb_id, row)
+        }
+      }
+    }
+
+    return result
+  }
+
+  findMediaItemByTitle(title: string, year?: number): MediaItem | undefined {
+    if (!this.db) throw new Error('Database not initialized')
+
+    // Try exact title match first, then substring after ": " (e.g., "Futurama: Bender's Big Score" → "Bender's Big Score")
+    const titles = [title]
+    const colonIdx = title.indexOf(': ')
+    if (colonIdx > 0) titles.push(title.substring(colonIdx + 2))
+
+    for (const t of titles) {
+      const row = year
+        ? this.db.prepare('SELECT * FROM media_items WHERE title COLLATE NOCASE = ? AND year = ? LIMIT 1').get(t, year) as MediaItem | undefined
+        : this.db.prepare('SELECT * FROM media_items WHERE title COLLATE NOCASE = ? LIMIT 1').get(t) as MediaItem | undefined
+      if (row) return row
+    }
+    return undefined
+  }
+
+  /**
    * Get episode count for a TV show by its series-level TMDB ID
    */
   getEpisodeCountBySeriesTmdbId(seriesTmdbId: string): number {

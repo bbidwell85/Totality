@@ -1,3 +1,4 @@
+import { app } from 'electron'
 import { getErrorMessage, isNodeError } from './utils/errorUtils'
 import { retryWithBackoff } from './utils/retryWithBackoff'
 /**
@@ -105,7 +106,7 @@ export class MusicBrainzService extends CancellableOperation {
   private readonly RETRY_DELAY_MS = 5000
 
   // User-Agent per MusicBrainz guidelines
-  private readonly USER_AGENT = 'Totality/0.1.0 (https://github.com/totality-app/totality)'
+  private readonly USER_AGENT = `Totality/${app.getVersion()} (https://github.com/bbidwell85/Totality)`
 
   private readonly MB_BASE_URL = 'https://musicbrainz.org/ws/2'
 

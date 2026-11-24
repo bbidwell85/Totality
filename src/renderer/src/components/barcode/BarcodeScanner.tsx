@@ -42,6 +42,7 @@ export function BarcodeScanner({ isOpen, onClose, onAddToWishlist }: BarcodeScan
   const [addedIndex, setAddedIndex] = useState<number | null>(null)
   const lastBarcodeRef = useRef<string | null>(null)
   const html5QrCodeRef = useRef<unknown>(null)
+  const startingRef = useRef(false)
 
   const stopCamera = useCallback(() => {
     if (html5QrCodeRef.current) {
@@ -58,6 +59,9 @@ export function BarcodeScanner({ isOpen, onClose, onAddToWishlist }: BarcodeScan
   }, [])
 
   const startCamera = useCallback(async () => {
+    if (startingRef.current) return
+    startingRef.current = true
+
     setError(null)
     setResults([])
     setAddedIndex(null)
@@ -113,7 +117,9 @@ export function BarcodeScanner({ isOpen, onClose, onAddToWishlist }: BarcodeScan
         },
         () => {}
       )
+      startingRef.current = false
     } catch (err) {
+      startingRef.current = false
       setScanning(false)
       const msg = err instanceof Error ? err.message : (typeof err === 'string' ? err : JSON.stringify(err))
       window.electronAPI?.clientLog?.('error', 'BarcodeScanner', `Camera start failed: ${msg}`)

@@ -851,19 +851,47 @@ export function registerDatabaseHandlers() {
   /**
    * Check ownership + quality for a batch of TMDB IDs
    */
-  ipcMain.handle('media:checkOwnership', async (_event, tmdbIds: unknown) => {
+  ipcMain.handle('media:checkOwnership', async (_event, searchItems: unknown) => {
     try {
-      const ids = validateInput(z.array(z.string()), tmdbIds, 'media:checkOwnership')
-      if (ids.length === 0) return {}
-      const items = db.getMediaItemsByTmdbIds(ids)
+      const items = validateInput(
+        z.array(z.object({
+          tmdb_id: z.string(),
+          title: z.string(),
+          year: z.number().optional(),
+          type: z.enum(['movie', 'tv']),
+        })),
+        searchItems,
+        'media:checkOwnership'
+      )
+      if (items.length === 0) return {}
+
+      // Split by type — movies match tmdb_id, TV shows match series_tmdb_id
+      const movieIds = items.filter(i => i.type === 'movie').map(i => i.tmdb_id)
+      const tvIds = items.filter(i => i.type === 'tv').map(i => i.tmdb_id)
+      const matched = db.checkOwnershipByTmdbIds(movieIds, tvIds)
+
       const result: Record<string, { quality_tier?: string; tier_quality?: string }> = {}
-      for (const [tmdbId, item] of items) {
+      for (const [searchId, item] of matched) {
         const score = db.getQualityScore(item.id!)
-        result[tmdbId] = {
+        result[searchId] = {
           quality_tier: score?.quality_tier || undefined,
           tier_quality: score?.tier_quality || undefined,
         }
       }
+
+      // Title+year fallback for unmatched items (handles cross-type mismatches)
+      const unmatched = items.filter(i => !result[i.tmdb_id])
+      for (const item of unmatched) {
+        const found = db.findMediaItemByTitle(item.title, item.year)
+        if (found) {
+          const score = db.getQualityScore(found.id!)
+          result[item.tmdb_id] = {
+            quality_tier: score?.quality_tier || undefined,
+            tier_quality: score?.tier_quality || undefined,
+          }
+        }
+      }
+
       return result
     } catch (error) {
       console.error('Error checking ownership:', error)

@@ -54,14 +54,24 @@ function WishlistSearch({ isMobile = false, onBarcodeScan }: { isMobile?: boolea
       // Collect all TMDB IDs from search results for batch ownership check
       const movieResults = (movies as Array<{ id: number; title: string; release_date: string; physical_release_date: string | null; poster_url: string | null }>).slice(0, 5)
       const tvResults = (tvShows as Array<{ id: number; name: string; first_air_date: string; poster_url: string | null }>).slice(0, 5)
-      const allTmdbIds = [
-        ...movieResults.map(m => String(m.id)),
-        ...tvResults.map(s => String(s.id)),
+      const searchItems = [
+        ...movieResults.map(m => ({
+          tmdb_id: String(m.id),
+          title: m.title,
+          year: m.release_date ? parseInt(m.release_date.substring(0, 4)) : undefined,
+          type: 'movie' as const,
+        })),
+        ...tvResults.map(s => ({
+          tmdb_id: String(s.id),
+          title: s.name,
+          year: s.first_air_date ? parseInt(s.first_air_date.substring(0, 4)) : undefined,
+          type: 'tv' as const,
+        })),
       ]
 
-      // Direct DB lookup by TMDB ID — reliable ownership check with quality data
-      const owned: Record<string, { quality_tier?: string; tier_quality?: string }> = allTmdbIds.length > 0
-        ? await window.electronAPI.mediaCheckOwnership(allTmdbIds).catch(() => ({}))
+      // Direct DB lookup by TMDB ID with title+year fallback for cross-type mismatches
+      const owned: Record<string, { quality_tier?: string; tier_quality?: string }> = searchItems.length > 0
+        ? await window.electronAPI.mediaCheckOwnership(searchItems).catch(() => ({}))
         : {}
 
       const combined: SearchResult[] = []

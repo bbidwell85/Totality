@@ -31,13 +31,26 @@ export function registerBarcodeHandlers(): void {
 function enrichWithOwnership(db: ReturnType<typeof getDatabase>, result: BarcodeResult): void {
   try {
     if ((result.type === 'movie' || result.type === 'tv') && result.tmdb_id) {
-      const items = db.getMediaItemsByTmdbIds([String(result.tmdb_id)])
-      const item = items.get(String(result.tmdb_id))
+      const tmdbId = String(result.tmdb_id)
+      // Movies match by tmdb_id, TV shows match by series_tmdb_id
+      const movieIds = result.type === 'movie' ? [tmdbId] : []
+      const tvIds = result.type === 'tv' ? [tmdbId] : []
+      const items = db.checkOwnershipByTmdbIds(movieIds, tvIds)
+      const item = items.get(tmdbId)
       if (item) {
         result.owned = true
         const score = db.getQualityScore(item.id!)
         result.quality_tier = score?.quality_tier || undefined
         result.tier_quality = score?.tier_quality || undefined
+      } else {
+        // Title+year fallback for cross-type mismatches (e.g., TMDB movie stored as TV episode)
+        const found = db.findMediaItemByTitle(result.title, result.year)
+        if (found) {
+          result.owned = true
+          const score = db.getQualityScore(found.id!)
+          result.quality_tier = score?.quality_tier || undefined
+          result.tier_quality = score?.tier_quality || undefined
+        }
       }
     } else if (result.type === 'album' && result.musicbrainz_id) {
       const albums = db.getMusicAlbumsByMusicbrainzIds([result.musicbrainz_id])

@@ -1187,15 +1187,21 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
                   {media.imdb_id}
                 </button>
               </>}
-              {media.tmdb_id && <>
-                <span className="text-muted-foreground">TMDb</span>
-                <button
-                  onClick={() => window.electronAPI.openExternal(`https://www.themoviedb.org/${media.type === 'movie' ? 'movie' : 'tv'}/${media.tmdb_id}`)}
-                  className="text-left text-muted-foreground hover:text-foreground hover:underline transition-colors cursor-pointer"
-                >
-                  {media.tmdb_id}
-                </button>
-              </>}
+              {media.tmdb_id && (() => {
+                const seriesTmdbId = (media as unknown as { series_tmdb_id?: string }).series_tmdb_id
+                const isEpisode = media.type === 'episode'
+                const displayId = isEpisode && seriesTmdbId ? seriesTmdbId : media.tmdb_id
+                const urlType = media.type === 'movie' ? 'movie' : 'tv'
+                return <>
+                  <span className="text-muted-foreground">TMDb</span>
+                  <button
+                    onClick={() => window.electronAPI.openExternal(`https://www.themoviedb.org/${urlType}/${displayId}`)}
+                    className="text-left text-muted-foreground hover:text-foreground hover:underline transition-colors cursor-pointer"
+                  >
+                    {displayId}
+                  </button>
+                </>
+              })()}
             </div>
           </div>
           </div>

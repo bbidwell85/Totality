@@ -1,3 +1,4 @@
+import { app } from 'electron'
 import { fetchJSON, buildUrl } from './utils/httpClient'
 import { getLoggingService } from './LoggingService'
 
@@ -53,6 +54,9 @@ function cleanProductTitle(title: string, brand?: string): string {
     .replace(/\s*[[(](?:4K|UHD|Blu-ray|DVD|Digital|HD|Blu Ray|BD|Ultra HD|Steelbook|Limited Edition|Special Edition|Collector'?s? Edition|Widescreen|Fullscreen|Region \w+|NTSC|PAL|Import|Remastered|Deluxe|Box Set|Complete Series|Season \d+)[\w\s+/,·—–-]*[\])]/gi, '')
     .replace(/\s*[[(].*?(?:Blu-ray|DVD|UHD|Digital|Disc|Edition|Remastered).*?[\])]/gi, '')
     .replace(/\s*-\s*(?:4K|UHD|Blu-ray|DVD|BD)\s*$/i, '')
+    // Strip season/series indicators outside brackets (e.g., "The Complete 1st Season")
+    .replace(/\s+(?:The\s+)?(?:Complete\s+)?(?:\d+(?:st|nd|rd|th)\s+)?Season(?:\s+\d+)?$/i, '')
+    .replace(/\s+(?:The\s+)?Complete\s+(?:\d+(?:st|nd|rd|th)\s+)?(?:Season|Series)(?:\s+\d+)?$/i, '')
     .trim()
 }
 
@@ -108,7 +112,7 @@ export class BarcodeLookupService {
     })
     const response = await fetchJSON<MusicBrainzReleaseSearch>(url, {
       headers: {
-        'User-Agent': 'Totality/0.4.3 (https://github.com/bbidwell85/Totality)',
+        'User-Agent': `Totality/${app.getVersion()} (https://github.com/bbidwell85/Totality)`,
       },
       timeoutMs: 10000,
     })
