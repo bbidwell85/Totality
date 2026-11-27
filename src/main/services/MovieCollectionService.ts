@@ -306,11 +306,16 @@ export class MovieCollectionService extends CancellableOperation {
 
     const tmdbCollection: TMDBCollection = await tmdb.getCollectionDetails(tmdbCollectionId)
 
-    // Filter to only include released movies
+    // Filter to only include released movies, deduplicate by ID
+    // (TMDB can return duplicate entries in collection parts)
     const today = new Date().toISOString().split('T')[0]
+    const seenIds = new Set<number>()
     const releasedParts = tmdbCollection.parts.filter(part => {
       if (!part.release_date) return false
-      return part.release_date <= today
+      if (part.release_date > today) return false
+      if (seenIds.has(part.id)) return false
+      seenIds.add(part.id)
+      return true
     })
 
     // Skip collections with only 1 movie
@@ -330,8 +335,10 @@ export class MovieCollectionService extends CancellableOperation {
         release_date: part.release_date || undefined,
       }))
 
+    // Derive ownedCount from releasedParts to ensure invariant:
+    // totalMovies === ownedCount + missingMovies.length
     const totalMovies = releasedParts.length
-    const ownedCount = ownedTmdbIds.length
+    const ownedCount = totalMovies - missingMovies.length
     const completenessPercentage = totalMovies > 0
       ? Math.round((ownedCount / totalMovies) * 100)
       : 100

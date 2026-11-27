@@ -993,6 +993,8 @@ export class BetterSQLiteService {
     movieAverageQualityScore: number
     tvNeedsUpgradeCount: number
     tvAverageQualityScore: number
+    movieTierCounts: { '4K': number; '1080p': number; '720p': number; SD: number }
+    tvTierCounts: { '4K': number; '1080p': number; '720p': number; SD: number }
   } {
     if (!this.db) throw new Error('Database not initialized')
 
@@ -1011,7 +1013,15 @@ export class BetterSQLiteService {
         SUM(CASE WHEN m.type = 'movie' AND q.needs_upgrade = 1 THEN 1 ELSE 0 END) as movieNeedsUpgradeCount,
         COALESCE(AVG(CASE WHEN m.type = 'movie' THEN q.overall_score END), 0) as movieAverageQualityScore,
         SUM(CASE WHEN m.type = 'episode' AND q.needs_upgrade = 1 THEN 1 ELSE 0 END) as tvNeedsUpgradeCount,
-        COALESCE(AVG(CASE WHEN m.type = 'episode' THEN q.overall_score END), 0) as tvAverageQualityScore
+        COALESCE(AVG(CASE WHEN m.type = 'episode' THEN q.overall_score END), 0) as tvAverageQualityScore,
+        SUM(CASE WHEN m.type = 'movie' AND q.quality_tier = '4K' THEN 1 ELSE 0 END) as movie4K,
+        SUM(CASE WHEN m.type = 'movie' AND q.quality_tier = '1080p' THEN 1 ELSE 0 END) as movie1080p,
+        SUM(CASE WHEN m.type = 'movie' AND q.quality_tier = '720p' THEN 1 ELSE 0 END) as movie720p,
+        SUM(CASE WHEN m.type = 'movie' AND (q.quality_tier = 'SD' OR (q.quality_tier IS NULL AND m.type = 'movie')) THEN 1 ELSE 0 END) as movieSD,
+        SUM(CASE WHEN m.type = 'episode' AND q.quality_tier = '4K' THEN 1 ELSE 0 END) as tv4K,
+        SUM(CASE WHEN m.type = 'episode' AND q.quality_tier = '1080p' THEN 1 ELSE 0 END) as tv1080p,
+        SUM(CASE WHEN m.type = 'episode' AND q.quality_tier = '720p' THEN 1 ELSE 0 END) as tv720p,
+        SUM(CASE WHEN m.type = 'episode' AND (q.quality_tier = 'SD' OR (q.quality_tier IS NULL AND m.type = 'episode')) THEN 1 ELSE 0 END) as tvSD
       FROM media_items m
       LEFT JOIN quality_scores q ON m.id = q.media_item_id
       LEFT JOIN library_scans ls ON m.source_id = ls.source_id AND m.library_id = ls.library_id
@@ -1020,6 +1030,8 @@ export class BetterSQLiteService {
 
     const stmt = this.db.prepare(sql)
     const row = stmt.get(...params) as Record<string, number> | undefined
+
+    const emptyTiers = { '4K': 0, '1080p': 0, '720p': 0, SD: 0 }
 
     if (!row) {
       return {
@@ -1034,6 +1046,8 @@ export class BetterSQLiteService {
         movieAverageQualityScore: 0,
         tvNeedsUpgradeCount: 0,
         tvAverageQualityScore: 0,
+        movieTierCounts: { ...emptyTiers },
+        tvTierCounts: { ...emptyTiers },
       }
     }
 
@@ -1049,6 +1063,18 @@ export class BetterSQLiteService {
       movieAverageQualityScore: Math.round(row.movieAverageQualityScore || 0),
       tvNeedsUpgradeCount: row.tvNeedsUpgradeCount || 0,
       tvAverageQualityScore: Math.round(row.tvAverageQualityScore || 0),
+      movieTierCounts: {
+        '4K': row.movie4K || 0,
+        '1080p': row.movie1080p || 0,
+        '720p': row.movie720p || 0,
+        SD: row.movieSD || 0,
+      },
+      tvTierCounts: {
+        '4K': row.tv4K || 0,
+        '1080p': row.tv1080p || 0,
+        '720p': row.tv720p || 0,
+        SD: row.tvSD || 0,
+      },
     }
   }
 
@@ -2062,8 +2088,8 @@ export class BetterSQLiteService {
       // Validate collection ownership — batch-query all owned TMDB IDs at once
       try {
         const collections = db.prepare(
-          'SELECT id, owned_movie_ids, owned_movies, total_movies, source_id FROM movie_collections'
-        ).all() as Array<{ id: number; owned_movie_ids: string; owned_movies: number; total_movies: number; source_id: string }>
+          'SELECT id, owned_movie_ids, owned_movies, total_movies, missing_movies, source_id FROM movie_collections'
+        ).all() as Array<{ id: number; owned_movie_ids: string; owned_movies: number; total_movies: number; missing_movies: string; source_id: string }>
 
         // Collect all TMDB IDs across all collections, batch-check existence
         const allTmdbIds = new Set<string>()
@@ -2091,10 +2117,20 @@ export class BetterSQLiteService {
               db.prepare('DELETE FROM movie_collections WHERE id = ?').run(coll.id)
               cleaned++
             } else {
+              // Add removed owned IDs to missing_movies to maintain invariant:
+              // total_movies === owned_movies + missing_movies.length
+              const missingMovies: Array<{ tmdb_id: string; title: string; year?: number }> =
+                JSON.parse(coll.missing_movies || '[]')
+              const removedIds = ownedIds.filter(tmdbId => !existingTmdbIds.has(tmdbId))
+              for (const tmdbId of removedIds) {
+                if (!missingMovies.some(m => String(m.tmdb_id) === tmdbId)) {
+                  missingMovies.push({ tmdb_id: tmdbId, title: 'Unknown' })
+                }
+              }
               const newPct = coll.total_movies > 0 ? Math.round((validIds.length / coll.total_movies) * 100) : 0
               db.prepare(
-                'UPDATE movie_collections SET owned_movies = ?, owned_movie_ids = ?, completeness_percentage = ?, updated_at = datetime(\'now\') WHERE id = ?'
-              ).run(validIds.length, JSON.stringify(validIds), newPct, coll.id)
+                'UPDATE movie_collections SET owned_movies = ?, owned_movie_ids = ?, missing_movies = ?, completeness_percentage = ?, updated_at = datetime(\'now\') WHERE id = ?'
+              ).run(validIds.length, JSON.stringify(validIds), JSON.stringify(missingMovies), newPct, coll.id)
             }
             cleaned++
           }
@@ -2908,6 +2944,9 @@ export class BetterSQLiteService {
       // Clear person completeness (global, re-analyzed on demand)
       // Owned movie IDs may reference deleted items from this source
       db.prepare('DELETE FROM person_completeness').run()
+
+      // Delete media issues for this source
+      db.prepare('DELETE FROM media_issues WHERE source_id = ?').run(sourceId)
 
       // Delete notifications for this source
       db.prepare('DELETE FROM notifications WHERE source_id = ?').run(sourceId)
@@ -5518,6 +5557,39 @@ WHERE m.type = 'episode' AND m.series_title = ?`
   }
 
   /**
+   * Get quality scores filtered by source and/or media type
+   */
+  getQualityScoresFiltered(sourceId?: string, mediaType?: 'movie' | 'episode'): QualityScore[] {
+    if (!this.db) throw new Error('Database not initialized')
+    const conditions: string[] = []
+    const params: string[] = []
+    if (sourceId) { conditions.push('m.source_id = ?'); params.push(sourceId) }
+    if (mediaType) { conditions.push('m.type = ?'); params.push(mediaType) }
+    const where = conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : ''
+    return this.db.prepare(`SELECT qs.* FROM quality_scores qs JOIN media_items m ON qs.media_item_id = m.id${where}`).all(...params) as QualityScore[]
+  }
+
+  /**
+   * Get resolution tier breakdown filtered by media type
+   */
+  getResolutionBreakdown(sourceId?: string, mediaType?: 'movie' | 'episode'): Array<{ tier: string; count: number }> {
+    if (!this.db) throw new Error('Database not initialized')
+    const conditions = ['(ls.is_enabled = 1 OR ls.is_enabled IS NULL)', 'm.file_size > 0']
+    const params: string[] = []
+    if (sourceId) { conditions.push('m.source_id = ?'); params.push(sourceId) }
+    if (mediaType) { conditions.push('m.type = ?'); params.push(mediaType) }
+    return this.db.prepare(`
+      SELECT COALESCE(q.quality_tier, 'Unknown') as tier, COUNT(*) as count
+      FROM media_items m
+      LEFT JOIN quality_scores q ON m.id = q.media_item_id
+      LEFT JOIN library_scans ls ON m.source_id = ls.source_id AND m.library_id = ls.library_id
+      WHERE ${conditions.join(' AND ')}
+      GROUP BY COALESCE(q.quality_tier, 'Unknown')
+      ORDER BY CASE tier WHEN '4K' THEN 1 WHEN '1080p' THEN 2 WHEN '720p' THEN 3 WHEN 'SD' THEN 4 ELSE 5 END
+    `).all(...params) as Array<{ tier: string; count: number }>
+  }
+
+  /**
    * Get quality score by media item ID (alias)
    */
   getQualityScoreByMediaId(mediaItemId: number): QualityScore | null {
@@ -6050,6 +6122,7 @@ WHERE m.type = 'episode' AND m.series_title = ?`
       'task_queue',
       'task_events',
       'pending_tasks',
+      'media_issues',
     ]
 
     const transaction = this.db.transaction(() => {
@@ -6935,5 +7008,56 @@ WHERE m.type = 'episode' AND m.series_title = ?`
     return this.db.prepare(
       `SELECT * FROM quality_snapshots WHERE snapshot_type = ? ORDER BY created_at ASC LIMIT ?`
     ).all(snapshotType, limit) as import('../types/database').QualitySnapshot[]
+  }
+
+  // ============================================================================
+  // MEDIA ISSUES
+  // ============================================================================
+
+  clearMediaIssuesForLibrary(sourceId: string, libraryId: string): void {
+    if (!this.db) throw new Error('Database not initialized')
+    this.db.prepare('DELETE FROM media_issues WHERE source_id = ? AND library_id = ?').run(sourceId, libraryId)
+  }
+
+  addMediaIssue(issue: import('../types/database').MediaIssue): void {
+    if (!this.db) throw new Error('Database not initialized')
+    this.db.prepare(
+      `INSERT INTO media_issues (source_id, library_id, provider_item_id, title, series_title, season_number, episode_number, file_path, issue_type, details)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      issue.source_id || '',
+      issue.library_id || '',
+      issue.provider_item_id,
+      issue.title,
+      issue.series_title || null,
+      issue.season_number ?? null,
+      issue.episode_number ?? null,
+      issue.file_path || null,
+      issue.issue_type,
+      issue.details || '{}',
+    )
+  }
+
+  getMediaIssues(sourceId?: string): import('../types/database').MediaIssue[] {
+    if (!this.db) throw new Error('Database not initialized')
+    if (sourceId) {
+      return this.db.prepare('SELECT * FROM media_issues WHERE source_id = ? ORDER BY created_at DESC').all(sourceId) as import('../types/database').MediaIssue[]
+    }
+    return this.db.prepare('SELECT * FROM media_issues ORDER BY created_at DESC').all() as import('../types/database').MediaIssue[]
+  }
+
+  getMediaIssueCount(sourceId?: string): number {
+    if (!this.db) throw new Error('Database not initialized')
+    if (sourceId) {
+      const row = this.db.prepare('SELECT COUNT(*) as count FROM media_issues WHERE source_id = ?').get(sourceId) as { count: number }
+      return row.count
+    }
+    const row = this.db.prepare('SELECT COUNT(*) as count FROM media_issues').get() as { count: number }
+    return row.count
+  }
+
+  deleteMediaIssuesForSource(sourceId: string): void {
+    if (!this.db) throw new Error('Database not initialized')
+    this.db.prepare('DELETE FROM media_issues WHERE source_id = ?').run(sourceId)
   }
 }
