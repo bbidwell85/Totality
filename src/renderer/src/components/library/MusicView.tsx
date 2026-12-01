@@ -925,7 +925,7 @@ export function MusicView({
 
           return createPortal(
             <div
-              className={`fixed inset-0 bg-black/60 backdrop-blur-sm flex justify-center z-50 transition-opacity duration-300 ${
+              className={`fixed inset-0 bg-black/70 flex justify-center z-50 transition-opacity duration-300 ${
                 isMobile ? 'items-end' : 'items-center p-6'
               }`}
               onClick={() => setSelectedTrackForQuality(null)}
@@ -1856,7 +1856,7 @@ export function MusicView({
 
         return createPortal(
           <div
-            className={`fixed inset-0 bg-black/60 backdrop-blur-sm flex justify-center z-200 transition-opacity duration-300 ${
+            className={`fixed inset-0 bg-black/70 flex justify-center z-200 transition-opacity duration-300 ${
               isMobile ? 'items-end' : 'items-center p-6'
             }`}
             onClick={() => setSelectedTrackForQuality(null)}

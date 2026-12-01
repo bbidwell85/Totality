@@ -140,6 +140,10 @@ export function Dashboard({
     tier_distribution: string; total_items: number; average_score: number; created_at: string
   }>>([])
 
+  const [mediaIssues, setMediaIssues] = useState<Array<{
+    id: number; title: string; series_title?: string; season_number?: number
+    episode_number?: number; file_path?: string; issue_type: string
+  }>>([])
   const [_collectionStatsData, setCollectionStatsData] = useState<{ total: number; complete: number; incomplete: number; avgCompleteness: number } | null>(null)
   const [_seriesStatsData, setSeriesStatsData] = useState<{ totalSeries: number; completeSeries: number; incompleteSeries: number; averageCompleteness: number } | null>(null)
   const [includeEps, setIncludeEps] = useState(true)
@@ -389,6 +393,7 @@ export function Dashboard({
         window.electronAPI.qualityGetDistribution(sourceId),
         window.electronAPI.wishlistGetCountsByReason(),
         window.electronAPI.qualityGetSnapshots(sourceId, snapshotType),
+        window.electronAPI.getMediaIssues(sourceId),
       ])
 
       if (requestId !== requestIdRef.current) return
@@ -405,6 +410,7 @@ export function Dashboard({
       setQualityDistribution(val(tier3[6], null) as typeof qualityDistribution)
       setWishlistCounts(val(tier3[7], { missing: 0, upgrade: 0, active: 0, completed: 0, total: 0 }) as typeof wishlistCounts)
       setQualitySnapshots(val(tier3[8], []) as typeof qualitySnapshots)
+      setMediaIssues(val(tier3[9], []) as typeof mediaIssues)
 
       // If most IPC calls failed, show connection error instead of misleading "all caught up"
       if (failCount >= 5) {
@@ -1527,120 +1533,68 @@ export function Dashboard({
               </div>
             </div>
 
-            {/* Quality Health */}
+            {/* Quality Progress */}
             <div className="bg-card rounded-2xl shadow-xl p-4">
               <div className="flex items-center gap-2 mb-3">
                 <BarChart3 className="w-4 h-4 text-muted-foreground" />
-                <span className="text-caption text-muted-foreground font-medium">Quality</span>
+                <span className="text-caption text-muted-foreground font-medium">Progress</span>
               </div>
-              {libraryStats && libraryStats.totalItems > 0 ? (
-                <div className="space-y-3">
-                  {/* Movie, TV, Music scores */}
-                  <div className="grid grid-cols-3 gap-3">
-                    {libraryStats.totalMovies > 0 && (
-                      <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-caption text-muted-foreground flex items-center gap-1"><Film className="w-3 h-3" />Movies</span>
-                          <AnimatedNumber value={Math.round(libraryStats.movieAverageQualityScore || 0)} className="text-caption font-semibold" />
-                        </div>
-                        <div className="h-1 bg-muted rounded-full overflow-hidden">
-                          <div className="h-full bg-primary rounded-full transition-[width] duration-500" style={{ width: `${libraryStats.movieAverageQualityScore || 0}%` }} />
-                        </div>
-                        {libraryStats.movieNeedsUpgradeCount > 0 && (
-                          <div className="text-caption text-muted-foreground mt-0.5"><AnimatedNumber value={libraryStats.movieNeedsUpgradeCount} /> upgrades</div>
+              {qualitySnapshots.length >= 2 ? (() => {
+                // Compute progress headline from first → last snapshot
+                const first = qualitySnapshots[0]
+                const last = qualitySnapshots[qualitySnapshots.length - 1]
+                const isVideo = hasMovies || hasTV
+                const parseDist = (s: typeof first) => {
+                  const dist = JSON.parse(s.tier_distribution) as Record<string, number>
+                  const total = Object.values(dist).reduce((a, b) => a + b, 0) || 1
+                  if (isVideo) {
+                    const hd = (dist['4K'] || 0) + (dist['1080p'] || 0)
+                    return Math.round(hd / total * 100)
+                  }
+                  const lossless = (dist['LOSSLESS'] || 0) + (dist['HI_RES'] || 0)
+                  return Math.round(lossless / total * 100)
+                }
+                const firstPct = parseDist(first)
+                const lastPct = parseDist(last)
+                const delta = lastPct - firstPct
+                const firstDate = new Date(first.created_at)
+                const monthName = firstDate.toLocaleDateString(undefined, { month: 'short', year: firstDate.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined })
+                const upgradeCount = movieUpgrades.length + tvUpgrades.length + musicUpgrades.length
+
+                return (
+                  <div className="space-y-3">
+                    {/* Headline stat */}
+                    <div>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-h2 font-semibold tabular-nums">{lastPct}%</span>
+                        <span className="text-label text-muted-foreground">{isVideo ? 'HD' : 'lossless'}</span>
+                        {delta !== 0 && (
+                          <span className={`text-caption font-medium ${delta > 0 ? 'text-primary' : 'text-muted-foreground'}`}>
+                            {delta > 0 ? '+' : ''}{delta}% since {monthName}
+                          </span>
                         )}
                       </div>
-                    )}
-                    {libraryStats.totalEpisodes > 0 && (
-                      <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-caption text-muted-foreground flex items-center gap-1"><Tv className="w-3 h-3" />TV</span>
-                          <AnimatedNumber value={Math.round(libraryStats.tvAverageQualityScore || 0)} className="text-caption font-semibold" />
+                      {upgradeCount > 0 && (
+                        <div className="text-caption text-muted-foreground mt-0.5">
+                          {upgradeCount} item{upgradeCount !== 1 ? 's' : ''} to upgrade
                         </div>
-                        <div className="h-1 bg-muted rounded-full overflow-hidden">
-                          <div className="h-full bg-primary rounded-full transition-[width] duration-500" style={{ width: `${libraryStats.tvAverageQualityScore || 0}%` }} />
-                        </div>
-                        {libraryStats.tvNeedsUpgradeCount > 0 && (
-                          <div className="text-caption text-muted-foreground mt-0.5"><AnimatedNumber value={libraryStats.tvNeedsUpgradeCount} /> upgrades</div>
-                        )}
-                      </div>
-                    )}
-                    {musicStats && musicStats.totalTracks > 0 && (() => {
-                      const musicTiers = storageAnalytics?.music?.byTier || []
-                      const lossless = musicTiers.filter(t => t.tier === 'Hi-Res' || t.tier === 'Lossless').reduce((s, t) => s + t.count, 0)
-                      const lossy = musicTiers.filter(t => t.tier !== 'Hi-Res' && t.tier !== 'Lossless').reduce((s, t) => s + t.count, 0)
-                      const total = lossless + lossy || 1
-                      const pct = Math.round(lossless / total * 100)
-                      return (
-                        <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="text-caption text-muted-foreground flex items-center gap-1"><Music className="w-3 h-3" />Music</span>
-                            <AnimatedNumber value={pct} suffix="%" className="text-caption font-semibold" />
-                          </div>
-                          <div className="h-1 bg-muted rounded-full overflow-hidden">
-                            <div className="h-full bg-primary rounded-full transition-[width] duration-500" style={{ width: `${pct}%` }} />
-                          </div>
-                          <div className="text-caption text-muted-foreground mt-0.5"><AnimatedNumber value={lossless} /> lossless</div>
-                        </div>
-                      )
-                    })()}
+                      )}
+                    </div>
+
+                    {/* Trend chart — hero element */}
+                    <QualityTrendChart
+                      snapshots={qualitySnapshots}
+                      type={isVideo ? 'video' : 'music'}
+                    />
                   </div>
-
-                  {/* Resolution + Quality Level side by side */}
-                  <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border/20">
-                    {/* Resolution breakdown */}
-                    <div>
-                      <div className="text-caption text-muted-foreground font-medium mb-1">Resolution</div>
-                      {storageAnalytics?.byTier.map(t => {
-                        const total = libraryStats.totalItems || 1
-                        const pct = Math.round(t.count / total * 100)
-                        return (
-                          <div key={t.tier} className="flex items-center gap-1.5 text-caption mb-0.5">
-                            <span className="w-10 text-muted-foreground shrink-0">{t.tier}</span>
-                            <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
-                              <div className="h-full bg-primary/60 rounded-full" style={{ width: `${pct}%` }} />
-                            </div>
-                            <span className="w-10 text-right text-muted-foreground shrink-0">{t.count.toLocaleString()}</span>
-                          </div>
-                        )
-                      })}
-                    </div>
-                    {/* Quality level breakdown */}
-                    <div>
-                      <div className="text-caption text-muted-foreground font-medium mb-1">Level</div>
-                      {qualityDistribution ? (() => {
-                        const q = qualityDistribution.byQuality
-                        const total = q.high + q.medium + q.low || 1
-                        return ['high', 'medium', 'low'].map(level => {
-                          const count = q[level as keyof typeof q]
-                          const pct = Math.round(count / total * 100)
-                          return (
-                            <div key={level} className="flex items-center gap-1.5 text-caption mb-0.5">
-                              <span className="w-10 text-muted-foreground shrink-0">{level.charAt(0).toUpperCase() + level.slice(1, 3)}</span>
-                              <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
-                                <div className="h-full bg-primary/60 rounded-full" style={{ width: `${pct}%` }} />
-                              </div>
-                              <span className="w-10 text-right text-muted-foreground shrink-0">{pct}%</span>
-                            </div>
-                          )
-                        })
-                      })() : null}
-                    </div>
-                  </div>
-
-                  {/* Quality Trend Chart */}
-                  {qualitySnapshots.length >= 2 && (
-                    <div className="pt-2 border-t border-border/20">
-                      <div className="text-caption text-muted-foreground font-medium mb-1">Trend</div>
-                      <QualityTrendChart
-                        snapshots={qualitySnapshots}
-                        type={hasMovies || hasTV ? 'video' : 'music'}
-                      />
-                    </div>
-                  )}
-
+                )
+              })() : libraryStats && libraryStats.totalItems > 0 ? (
+                <div className="text-caption text-muted-foreground">
+                  Progress tracking begins after your next scan
                 </div>
-              ) : <div className="text-h2 font-semibold text-muted-foreground">—</div>}
+              ) : (
+                <div className="text-h2 font-semibold text-muted-foreground">—</div>
+              )}
             </div>
 
             {/* Storage & Codecs */}
@@ -1693,6 +1647,7 @@ export function Dashboard({
 
         </div>
       )}
+
 
       {/* ══════════════ FULL LISTS ══════════════ */}
       {/* Two-column layout — Upgrades | Completeness */}

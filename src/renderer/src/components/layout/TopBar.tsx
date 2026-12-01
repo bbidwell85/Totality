@@ -630,6 +630,13 @@ export function TopBar({
               >
                 <ArrowRight className="w-5 h-5" />
               </button>
+              <button
+                onClick={() => window.location.reload()}
+                className="p-1.5 rounded-lg transition-colors shrink-0 text-neutral-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                title="Refresh UI"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
             </>
           )}
 

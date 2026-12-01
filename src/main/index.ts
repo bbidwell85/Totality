@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, protocol, net, dialog, Tray, Menu, nativeImage, session } from 'electron'
+import { app, BrowserWindow, ipcMain, protocol, net, dialog, Tray, Menu, nativeImage, session, powerMonitor } from 'electron'
 import path from 'node:path'
 import * as os from 'os'
 import * as fs from 'fs'
@@ -81,6 +81,7 @@ import { registerLoggingHandlers } from './ipc/logging'
 import { registerAutoUpdateHandlers } from './ipc/autoUpdate'
 import { registerMoodHandlers, setMoodMainWindow } from './ipc/mood'
 import { registerBarcodeHandlers } from './ipc/barcode'
+import { registerMediaIssueHandlers } from './ipc/mediaIssues'
 import { getLiveMonitoringService } from './services/LiveMonitoringService'
 import { getTaskQueueService } from './services/TaskQueueService'
 import { setTrayUpdateCallback } from './ipc/utils/notificationEmitter'
@@ -329,6 +330,16 @@ app.on('child-process-gone', (_event, details) => {
   }
 })
 
+// Sleep/wake recovery: the GPU context can be lost when the system sleeps,
+// leaving the renderer as a black screen. Force a repaint on resume.
+powerMonitor.on('resume', () => {
+  console.log('[Power] System resumed from sleep')
+  if (win && !win.isDestroyed()) {
+    // Invalidate the compositor frame to force a repaint
+    win.webContents.invalidate()
+  }
+})
+
 // Guard against double database close from concurrent quit events
 let isClosing = false
 
@@ -534,6 +545,7 @@ app.whenReady().then(async () => {
     registerAutoUpdateHandlers()
     registerMoodHandlers()
     registerBarcodeHandlers()
+    registerMediaIssueHandlers()
     registerWebAccessHandlers()
 
     // Restore ipcMain.handle to original (interception complete)

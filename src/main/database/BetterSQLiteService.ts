@@ -2138,6 +2138,8 @@ export class BetterSQLiteService {
       } catch (e) { console.warn('[BetterSQLite] Cleanup warning:', e) }
 
       // Validate series completeness — update owned_episodes from actual media_items count
+      // Also recalculate total_episodes to maintain invariant:
+      // total_episodes === owned_episodes + missing_episodes.length
       try {
         db.prepare(`
           UPDATE series_completeness SET
@@ -2147,13 +2149,31 @@ export class BetterSQLiteService {
                 AND mi.source_id = series_completeness.source_id
                 AND mi.type = 'episode'
             ),
-            completeness_percentage = CASE WHEN total_episodes > 0
+            total_episodes = (
+              SELECT COUNT(*) FROM media_items mi
+              WHERE mi.series_title = series_completeness.series_title
+                AND mi.source_id = series_completeness.source_id
+                AND mi.type = 'episode'
+            ) + json_array_length(COALESCE(missing_episodes, '[]')),
+            completeness_percentage = CASE
+              WHEN (
+                SELECT COUNT(*) FROM media_items mi
+                WHERE mi.series_title = series_completeness.series_title
+                  AND mi.source_id = series_completeness.source_id
+                  AND mi.type = 'episode'
+              ) + json_array_length(COALESCE(missing_episodes, '[]')) > 0
               THEN ROUND(CAST((
                 SELECT COUNT(*) FROM media_items mi
                 WHERE mi.series_title = series_completeness.series_title
                   AND mi.source_id = series_completeness.source_id
                   AND mi.type = 'episode'
-              ) AS REAL) * 100.0 / total_episodes)
+              ) AS REAL) * 100.0 / (
+                (SELECT COUNT(*) FROM media_items mi
+                WHERE mi.series_title = series_completeness.series_title
+                  AND mi.source_id = series_completeness.source_id
+                  AND mi.type = 'episode'
+                ) + json_array_length(COALESCE(missing_episodes, '[]'))
+              ))
               ELSE 0 END
         `).run()
         // Remove truly orphaned series — no matching episodes in any source

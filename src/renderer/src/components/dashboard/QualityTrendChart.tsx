@@ -166,7 +166,7 @@ export default function QualityTrendChart({ snapshots, type }: QualityTrendChart
       <svg
         viewBox={`0 0 ${CHART_W} ${CHART_H}`}
         className="w-full"
-        style={{ height: 80 }}
+        style={{ height: 100 }}
         preserveAspectRatio="none"
         onMouseMove={handleMouseMove}
         onMouseLeave={() => setHoverIdx(null)}

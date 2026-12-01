@@ -153,7 +153,6 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [thresholds, setThresholds] = useState<Record<string, QualityThresholds>>(DEFAULT_THRESHOLDS)
-  const [videoWeight, setVideoWeight] = useState(70)
   const [isRescanning, setIsRescanning] = useState(false)
   const [copied, setCopied] = useState(false)
   const [backdropUrl, setBackdropUrl] = useState<string | null>(null)
@@ -204,8 +203,7 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
   useEffect(() => {
     const cleanup = window.electronAPI.onSettingsChanged(async (data: { key: string }) => {
       if (data.key === 'quality_video_weight') {
-        const val = await window.electronAPI.getSetting(SETTING_KEYS.quality_video_weight)
-        if (val) setVideoWeight(Math.max(0, Math.min(100, parseInt(val) || 70)))
+        await window.electronAPI.getSetting(SETTING_KEYS.quality_video_weight)
       }
     })
     return cleanup
@@ -247,8 +245,7 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
       }
       setThresholds(loadedThresholds)
 
-      const weightVal = await window.electronAPI.getSetting(SETTING_KEYS.quality_video_weight)
-      if (weightVal) setVideoWeight(Math.max(0, Math.min(100, parseInt(weightVal) || 70)))
+      await window.electronAPI.getSetting(SETTING_KEYS.quality_video_weight)
 
       const item = await window.electronAPI.getMediaItemById(mediaId) as MediaWithQuality | null
       if (!item) {
@@ -331,23 +328,6 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
   const formatChannels = (channels: number): string => {
     if (channels > 2) return `${channels - 1}.1`
     return `${channels}.0`
-  }
-
-  const formatThresholdRange = (medium: number, high: number): string => {
-    if (medium >= 1000 || high >= 1000) {
-      return `${(medium / 1000).toFixed(0)}-${(high / 1000).toFixed(0)} Mbps`
-    }
-    return `${medium}-${high} kbps`
-  }
-
-  const getVideoThresholdRange = (tier?: string): string => {
-    const t = thresholds[tier || 'SD'] || DEFAULT_THRESHOLDS['SD']
-    return formatThresholdRange(t.video.medium, t.video.high)
-  }
-
-  const getAudioThresholdRange = (tier?: string): string => {
-    const t = thresholds[tier || 'SD'] || DEFAULT_THRESHOLDS['SD']
-    return formatThresholdRange(t.audio.medium, t.audio.high)
   }
 
   const isAudioBitrateLow = (track: AudioTrack, tier?: string): boolean => {
@@ -478,40 +458,6 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
     return track.title.toLowerCase().includes('commentary')
   }
 
-  // Determine which audio track is "primary" (used for scoring) —
-  // mirrors backend logic: best non-commentary track by tier > channels > bitrate
-  const getBestTrackIndex = (tracks: AudioTrack[]): number => {
-    if (tracks.length === 0) return -1
-    const nonCommentary = tracks.filter(t => !isCommentary(t))
-    const candidates = nonCommentary.length > 0 ? nonCommentary : tracks
-    let best = candidates[0]
-    for (let i = 1; i < candidates.length; i++) {
-      const c = candidates[i]
-      // Simple tier comparison: object audio > lossless > lossy
-      const bestScore = getTrackScore(best)
-      const cScore = getTrackScore(c)
-      if (cScore > bestScore) best = c
-      else if (cScore === bestScore && c.channels > best.channels) best = c
-      else if (cScore === bestScore && c.channels === best.channels && c.bitrate > best.bitrate) best = c
-    }
-    return best.index
-  }
-
-  const getTrackScore = (track: AudioTrack): number => {
-    // Penalize suspiciously low bitrate tracks (likely corrupt)
-    const channels = track.channels || 2
-    const bitrate = track.bitrate || 0
-    const isLossless = ((track.codec || '').toLowerCase().match(/truehd|flac|pcm|lpcm|alac|dts-hd ma|dtshd_ma/))
-    if (!isLossless && !track.hasObjectAudio && bitrate > 0 && bitrate < channels * 32) return 0
-
-    if (track.hasObjectAudio) return 5
-    const c = (track.codec || '').toLowerCase()
-    if (c.includes('truehd') || c.includes('flac') || c.includes('pcm') || c.includes('lpcm') || c.includes('alac') || c.includes('dts-hd ma') || c.includes('dtshd_ma')) return 4
-    if (c.includes('dts-hd') || c.includes('dtshd')) return 3
-    if (c.includes('eac3') || c.includes('dts')) return 2
-    return 1
-  }
-
   if (loading) {
     return createPortal(
       <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-150">
@@ -545,13 +491,10 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
   const sv = versions.find(v => v.id === selectedVersionId) || null
   const svAudioTracks = sv ? parseVersionAudioTracks(sv) : audioTracks
   const svSubtitleTracks = sv ? parseVersionSubtitleTracks(sv) : subtitleTracks
-  const svBestTrackIdx = getBestTrackIndex(svAudioTracks)
-  const bestAudioTrack = svAudioTracks.find(t => t.index === svBestTrackIdx)
-  const bestAudioBitrate = bestAudioTrack?.bitrate ?? sv?.audio_bitrate ?? media.audio_bitrate
 
   return createPortal(
     <div
-      className={`fixed inset-0 bg-black/60 backdrop-blur-sm flex justify-center z-50 transition-opacity duration-300 ${
+      className={`fixed inset-0 bg-black/70 flex justify-center z-50 transition-opacity duration-300 ${
         isMobile ? 'items-end' : 'items-center p-6'
       } ${isClosing ? 'opacity-0' : ''}`}
       role="dialog"
@@ -972,84 +915,110 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
             </div>
           )}
 
-          {/* Quality Score Summary */}
+          {/* Quality Score */}
           <div>
-            {(sv?.quality_tier ?? media.quality_tier) ? (
-              <>
-                <div className={`flex ${isMobile ? 'flex-col gap-3' : 'items-center justify-between gap-4'}`}>
-                  <div className={`flex items-center gap-4 bg-muted/30 ${isMobile ? 'px-3 py-2 rounded-lg' : 'px-4 py-3 rounded-lg'}`}>
-                    <div className="text-center">
-                      <div className="text-h2 font-semibold">{sv?.quality_tier ?? media.quality_tier}</div>
-                      <div className="text-caption font-medium text-muted-foreground">{sv?.tier_quality ?? media.tier_quality}</div>
+            {(sv?.quality_tier ?? media.quality_tier) ? (() => {
+              const tier = sv?.quality_tier ?? media.quality_tier ?? 'SD'
+              const tierQuality = sv?.tier_quality ?? media.tier_quality ?? 'LOW'
+              const score = sv?.tier_score ?? media.tier_score ?? 0
+              const videoScore = Math.min(sv?.bitrate_tier_score ?? media.bitrate_tier_score ?? 0, 100)
+              const audioScore = Math.min(sv?.audio_tier_score ?? media.audio_tier_score ?? 0, 100)
+              const hasScores = (sv?.bitrate_tier_score ?? media.bitrate_tier_score) != null
+
+              // Arc gauge geometry
+              const radius = 40
+              const stroke = 5
+              const circumference = Math.PI * radius // half-circle
+              const scoreOffset = circumference - (circumference * score / 100)
+
+              // Per-metric colors
+              const colorFor = (s: number) => s >= 75 ? 'hsl(var(--primary))' : s >= 50 ? 'hsl(45 93% 47%)' : 'hsl(0 84% 60%)'
+              const scoreColor = colorFor(score)
+              const videoColor = colorFor(videoScore)
+              const audioColor = colorFor(audioScore)
+
+
+              return (
+                <div className="space-y-3">
+                  {/* Main gauge + tier */}
+                  <div className="flex items-center gap-5">
+                    {/* Arc gauge */}
+                    <div className="relative shrink-0" style={{ width: 96, height: 56 }}>
+                      <svg viewBox="0 0 96 56" className="w-full h-full">
+                        {/* Background arc */}
+                        <path
+                          d="M 8 52 A 40 40 0 0 1 88 52"
+                          fill="none"
+                          stroke="hsl(var(--muted))"
+                          strokeWidth={stroke}
+                          strokeLinecap="round"
+                        />
+                        {/* Score arc */}
+                        <path
+                          d="M 8 52 A 40 40 0 0 1 88 52"
+                          fill="none"
+                          stroke={scoreColor}
+                          strokeWidth={stroke}
+                          strokeLinecap="round"
+                          strokeDasharray={`${circumference}`}
+                          strokeDashoffset={scoreOffset}
+                          className="transition-[stroke-dashoffset] duration-700 ease-out"
+                        />
+                      </svg>
+                      {/* Score number centered in arc */}
+                      <div className="absolute inset-0 flex items-end justify-center pb-0.5">
+                        <span className="text-h2 font-semibold tabular-nums leading-none">{score}</span>
+                      </div>
                     </div>
-                    {(sv?.tier_score ?? media.tier_score) != null && (
-                      <>
-                        <div className="h-10 w-px bg-border" />
-                        <div className="text-center">
-                          <div className="text-h2 font-semibold">{sv?.tier_score ?? media.tier_score}</div>
-                          <div className="text-caption font-medium text-muted-foreground">Score</div>
+
+                    {/* Tier + quality label */}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-title font-semibold">{tier}</span>
+                        <span className="text-label text-muted-foreground">{tierQuality === 'HIGH' ? 'Excellent' : tierQuality === 'MEDIUM' ? 'Good' : 'Needs upgrade'}</span>
+                      </div>
+                      {/* Video / Audio one-liner */}
+                      {hasScores && (
+                        <div className="flex items-center gap-3 mt-2 text-caption text-muted-foreground">
+                          <div className="flex items-center gap-1.5">
+                            <span>Video</span>
+                            <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
+                              <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${videoScore}%`, backgroundColor: videoColor }} />
+                            </div>
+                            <span className="tabular-nums font-medium text-foreground">{videoScore}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span>Audio</span>
+                            <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
+                              <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${audioScore}%`, backgroundColor: audioColor }} />
+                            </div>
+                            <span className="tabular-nums font-medium text-foreground">{audioScore}</span>
+                          </div>
                         </div>
-                      </>
-                    )}
+                      )}
+                    </div>
                   </div>
 
-                  {/* Score Bars — Side by Side */}
-                  {((sv?.bitrate_tier_score ?? media.bitrate_tier_score) != null || (sv?.audio_tier_score ?? media.audio_tier_score) != null) && (
-                    <div className={`flex-1 flex ${isMobile ? 'flex-col' : ''} gap-4`}>
-                      {(sv?.bitrate_tier_score ?? media.bitrate_tier_score) != null && (
-                        <div className="flex-1">
-                          <div className="flex items-baseline gap-1.5">
-                            <span className="text-label text-muted-foreground">Video</span>
-                            <span className="text-label font-medium tabular-nums">{Math.min(sv?.bitrate_tier_score ?? media.bitrate_tier_score ?? 0, 100)}</span>
-                            <span className="text-caption text-muted-foreground/60">· {videoWeight}%</span>
-                          </div>
-                          <div className="h-1 bg-muted rounded-full overflow-hidden mt-1">
-                            <div className="h-full bg-primary rounded-full" style={{ width: `${Math.min(sv?.bitrate_tier_score ?? media.bitrate_tier_score ?? 0, 100)}%` }} />
-                          </div>
-                          <div className="text-label text-muted-foreground mt-0.5">
-                            {formatBitrate(sv?.video_bitrate ?? media.video_bitrate)} · Target: {getVideoThresholdRange(sv?.quality_tier ?? media.quality_tier)}
-                          </div>
-                        </div>
-                      )}
-                      {(sv?.audio_tier_score ?? media.audio_tier_score) != null && (
-                        <div className="flex-1">
-                          <div className="flex items-baseline gap-1.5">
-                            <span className="text-label text-muted-foreground">Audio</span>
-                            <span className="text-label font-medium tabular-nums">{Math.min(sv?.audio_tier_score ?? media.audio_tier_score ?? 0, 100)}</span>
-                            <span className="text-caption text-muted-foreground/60">· {100 - videoWeight}%</span>
-                          </div>
-                          <div className="h-1 bg-muted rounded-full overflow-hidden mt-1">
-                            <div className="h-full bg-primary rounded-full" style={{ width: `${Math.min(sv?.audio_tier_score ?? media.audio_tier_score ?? 0, 100)}%` }} />
-                          </div>
-                          <div className="text-label text-muted-foreground mt-0.5">
-                            {bestAudioBitrate > 0 ? formatBitrate(bestAudioBitrate) : 'Lossless'} · Target: {getAudioThresholdRange(sv?.quality_tier ?? media.quality_tier)}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  {/* Insight banner */}
+                  {sv && (() => {
+                    const insight = getVersionInsight(sv)
+                    if (!insight) return null
+                    return (
+                      <div className="text-label text-amber-500">
+                        {insight.type === 'redundant'
+                          ? 'A better version exists \u2014 this copy may be safe to remove.'
+                          : 'This version scores LOW quality \u2014 consider replacing it.'}
+                      </div>
+                    )
+                  })()}
                 </div>
-              </>
-            ) : (
+              )
+            })() : (
               <div className="text-label text-muted-foreground text-center py-2">
                 Quality score not available — rescan to analyze
               </div>
             )}
           </div>
-
-
-          {/* Insight Banner */}
-          {sv && (() => {
-            const insight = getVersionInsight(sv)
-            if (!insight) return null
-            return (
-              <div className="text-label text-amber-500">
-                {insight.type === 'redundant'
-                  ? 'A better version exists \u2014 this copy may be safe to remove.'
-                  : 'This version scores LOW quality \u2014 consider replacing it.'}
-              </div>
-            )
-          })()}
 
           {/* Video & Audio — 2-column grid (stacks on mobile) */}
           <div className={`grid ${isMobile ? 'grid-cols-1' : 'grid-cols-2'} gap-4`}>
