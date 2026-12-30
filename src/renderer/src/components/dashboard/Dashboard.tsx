@@ -423,7 +423,7 @@ export function Dashboard({
       setIsLoading(false)
       hasLoadedOnce.current = true
     }
-  }, [activeSourceId, hasMovies, hasTV])
+  }, [activeSourceId, hasMovies, hasTV, hasMusic])
 
   // Debounced reload coalesces rapid event-driven refreshes (300ms)
   const debouncedReload = useCallback(() => {

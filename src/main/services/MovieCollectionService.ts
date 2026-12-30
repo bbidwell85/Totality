@@ -679,27 +679,8 @@ export class MovieCollectionService extends CancellableOperation {
       } catch (error) {
         failures++
         console.error(`[MovieCollectionService] Failed to fetch collection "${collectionInfo.collectionName}":`, error)
-
-        // Store partial info without TMDB details
-        const ownedTmdbIds = collectionInfo.ownedMovies
-          .map(m => m.tmdb_id)
-          .filter(Boolean) as string[]
-
-        const data: Omit<MovieCollection, 'id' | 'created_at' | 'updated_at'> = {
-          tmdb_collection_id: collectionInfo.tmdbCollectionId.toString(),
-          collection_name: collectionInfo.collectionName,
-          source_id: sourceId,
-          library_id: libraryId,
-          total_movies: collectionInfo.ownedMovies.length,
-          owned_movies: collectionInfo.ownedMovies.length,
-          missing_movies: [],
-          owned_movie_ids: ownedTmdbIds,
-          completeness_percentage: 100, // Can't determine without TMDB
-          poster_url: collectionInfo.ownedMovies[0]?.poster_url,
-          backdrop_url: undefined,
-        }
-
-        await db.upsertMovieCollection(data)
+        // Don't store partial data with 100% — it hides potentially missing movies.
+        // The collection will be analyzed on the next successful TMDB fetch.
       }
 
       processedCount++

@@ -29,6 +29,8 @@ import {
   KodiMySQLTestConfigSchema,
   SafeUrlSchema,
   SourceIdSchema,
+  PositiveIntSchema,
+  NonEmptyStringSchema,
   BooleanSchema,
   FilePathSchema,
   OptionalProviderTypeSchema,
@@ -196,9 +198,10 @@ export function registerSourceHandlers(): void {
   /**
    * Check Plex auth PIN (poll for completion)
    */
-  ipcMain.handle('plex:checkAuth', async (_event, pinId: number) => {
+  ipcMain.handle('plex:checkAuth', async (_event, pinId: unknown) => {
     try {
-      return await manager.plexCompleteAuth(pinId)
+      const validPinId = validateInput(PositiveIntSchema, pinId, 'plex:checkAuth')
+      return await manager.plexCompleteAuth(validPinId)
     } catch (error: unknown) {
       console.error('Error checking Plex auth:', error)
       throw error
@@ -208,9 +211,11 @@ export function registerSourceHandlers(): void {
   /**
    * Authenticate with token and discover servers
    */
-  ipcMain.handle('plex:authenticateAndDiscover', async (_event, token: string, displayName: string) => {
+  ipcMain.handle('plex:authenticateAndDiscover', async (_event, token: unknown, displayName: unknown) => {
     try {
-      return await manager.plexAuthenticateAndDiscover(token, displayName)
+      const validToken = validateInput(NonEmptyStringSchema, token, 'plex:authenticateAndDiscover')
+      const validName = validateInput(NonEmptyStringSchema, displayName, 'plex:authenticateAndDiscover')
+      return await manager.plexAuthenticateAndDiscover(validToken, validName)
     } catch (error: unknown) {
       console.error('Error authenticating Plex:', error)
       throw error
@@ -223,14 +228,16 @@ export function registerSourceHandlers(): void {
    *   - Legacy: (serverId) - uses first Plex source or PlexService
    *   - New: (sourceId, serverId) - uses specified source
    */
-  ipcMain.handle('plex:selectServer', async (_event, sourceIdOrServerId: string, serverId?: string) => {
+  ipcMain.handle('plex:selectServer', async (_event, sourceIdOrServerId: unknown, serverId?: unknown) => {
+    const validSourceIdOrServerId = validateInput(NonEmptyStringSchema, sourceIdOrServerId, 'plex:selectServer')
     // New API: both sourceId and serverId provided
     if (serverId) {
-      return await manager.plexSelectServer(sourceIdOrServerId, serverId)
+      const validServerId = validateInput(NonEmptyStringSchema, serverId, 'plex:selectServer')
+      return await manager.plexSelectServer(validSourceIdOrServerId, validServerId)
     }
 
     // Legacy API: only serverId provided
-    const resolvedServerId = sourceIdOrServerId
+    const resolvedServerId = validSourceIdOrServerId
 
     // Try to find first Plex source
     const plexSources = await manager.getSources('plex')
@@ -253,11 +260,12 @@ export function registerSourceHandlers(): void {
    *   1. The first Plex source in SourceManager
    *   2. The legacy PlexService (for backward compatibility)
    */
-  ipcMain.handle('plex:getServers', async (_event, sourceId?: string) => {
+  ipcMain.handle('plex:getServers', async (_event, sourceId?: unknown) => {
     try {
       // If sourceId provided, use SourceManager
       if (sourceId) {
-        return await manager.plexGetServers(sourceId)
+        const validSourceId = validateInput(SourceIdSchema, sourceId, 'plex:getServers')
+        return await manager.plexGetServers(validSourceId)
       }
 
       // Try to find first Plex source

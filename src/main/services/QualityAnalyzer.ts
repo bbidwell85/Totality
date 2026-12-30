@@ -399,7 +399,7 @@ export class QualityAnalyzer {
   } {
     const qualityTier = this.classifyTier(input.resolution, input.height)
     const codecEfficiency = this.getCodecEfficiency(input.video_codec)
-    const effectiveBitrate = input.video_bitrate * codecEfficiency
+    const effectiveBitrate = (input.video_bitrate || 0) * codecEfficiency
     const bestAudio = this.getBestAudioTrack(input)
     const bitrateTierScore = this.calculateVideoTierScore(effectiveBitrate, qualityTier)
     const audioTierScore = this.calculateAudioTierScore(bestAudio, qualityTier)

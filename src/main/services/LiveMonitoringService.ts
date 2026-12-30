@@ -110,6 +110,7 @@ export class LiveMonitoringService {
 
   // Polling state (for remote sources)
   private pollingTimers: Map<string, NodeJS.Timeout> = new Map()
+  private activePolls: Set<string> = new Set()
   private lastCheckTimes: Map<string, Date> = new Map()
 
   // File watching state (for local sources)
@@ -851,6 +852,9 @@ export class LiveMonitoringService {
    * Poll a source for changes
    */
   private async pollSource(sourceId: string, sourceType: ProviderType): Promise<void> {
+    // Prevent overlapping polls for the same source
+    if (this.activePolls.has(sourceId)) return
+    this.activePolls.add(sourceId)
     try {
       // Check if we should pause
       if (this.shouldPause()) {
@@ -883,6 +887,7 @@ export class LiveMonitoringService {
       console.error(`[LiveMonitoring] Error polling ${sourceId}:`, error)
       this.emitDebugEvent('error', `Polling error: ${sourceId}`)
     } finally {
+      this.activePolls.delete(sourceId)
       // Always schedule next poll, even if this one failed
       if (this.isActive) {
         this.scheduleNextPoll(sourceId, sourceType)

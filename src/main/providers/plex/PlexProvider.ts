@@ -819,6 +819,8 @@ export class PlexProvider implements MediaProvider {
     const db = getDatabase()
     let addedCount = 0
 
+    db.startBatch()
+    try {
     for (const ratingKey of missingIds) {
       try {
         // Fetch the item metadata
@@ -862,6 +864,9 @@ export class PlexProvider implements MediaProvider {
       } catch (error) {
         console.error(`[PlexProvider ${this.sourceId}] Failed to fetch item ${ratingKey}:`, error)
       }
+    }
+    } finally {
+      await db.endBatch()
     }
 
     return addedCount

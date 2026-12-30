@@ -668,12 +668,13 @@ export class SeriesCompletenessService extends CancellableOperation {
       }
     }
 
-    const ownedEpisodeCount = ownedEpisodes.filter((ep) => ep.seasonNumber !== 0).length
+    // Enforce invariant: total = owned + missing (same as collections)
+    const ownedEpisodeCount = totalEpisodes - missingEpisodes.length
     const completenessPercentage =
       totalEpisodes > 0 ? Math.round((ownedEpisodeCount / totalEpisodes) * 100) : 0
 
-    // Clamp to 100% max (in case user has more episodes than TMDB knows about)
-    const clampedPercentage = Math.min(completenessPercentage, 100)
+    // Clamp to 100% max
+    const clampedPercentage = Math.min(Math.max(completenessPercentage, 0), 100)
 
     return {
       totalSeasons: regularSeasons.length,

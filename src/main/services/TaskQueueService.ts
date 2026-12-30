@@ -154,8 +154,7 @@ export class TaskQueueService {
 
     // Guard against runaway queue accumulation
     if (this.queue.length >= TaskQueueService.MAX_QUEUE_DEPTH) {
-      console.warn(`[TaskQueue] Queue depth limit reached (${TaskQueueService.MAX_QUEUE_DEPTH}), rejecting: ${definition.label}`)
-      return ''
+      throw new Error(`Task queue is full (${TaskQueueService.MAX_QUEUE_DEPTH} tasks). Please wait for existing tasks to complete.`)
     }
 
     const task: QueuedTask = {

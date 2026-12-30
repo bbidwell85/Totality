@@ -592,17 +592,17 @@ export class WebServerService {
       return
     }
 
-    // Allow: private IPs (IPv4 + IPv6), Plex domains, TMDB, Jellyfin/Emby local servers
+    // Allow: private IPs (IPv4 + IPv6), Plex domains, TMDB, CoverArt
     const hostname = parsedUrl.hostname
-    const isAllowed = hostname === 'localhost' || hostname === '127.0.0.1' ||
+    const isPrivateOrPlex = hostname === 'localhost' || hostname === '127.0.0.1' ||
       hostname === '::1' || hostname === '[::1]' ||
       hostname.startsWith('192.168.') || hostname.startsWith('10.') ||
       hostname.match(/^172\.(1[6-9]|2[0-9]|3[01])\./) ||
       hostname.startsWith('fc') || hostname.startsWith('fd') || hostname.startsWith('fe80') ||
-      hostname.endsWith('.plex.direct') ||
+      hostname.endsWith('.plex.direct')
+    const isAllowed = isPrivateOrPlex ||
       hostname === 'image.tmdb.org' ||
-      hostname === 'coverartarchive.org' ||
-      parsedUrl.searchParams.has('X-Plex-Token')
+      hostname === 'coverartarchive.org'
 
     if (!isAllowed) {
       res.writeHead(403)
@@ -611,8 +611,7 @@ export class WebServerService {
     }
 
     // Add thumbnail sizing to reduce bandwidth for mobile clients
-    const isPlexUrl = hostname.startsWith('192.168.') || hostname.startsWith('10.') ||
-      hostname.endsWith('.plex.direct') || parsedUrl.searchParams.has('X-Plex-Token')
+    const isPlexUrl = isPrivateOrPlex && parsedUrl.searchParams.has('X-Plex-Token')
     if (isPlexUrl) {
       const existingWidth = Number(parsedUrl.searchParams.get('width') || 0)
       // Cap at 300×450 — always override if larger or unset
