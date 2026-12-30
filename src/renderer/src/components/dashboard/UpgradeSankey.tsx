@@ -166,7 +166,7 @@ interface PipelineResult {
   metrics: Metric[]
 }
 
-function buildUpgrade(raw: AnyItem, scopedToSource: boolean): PipelineResult {
+function buildUpgrade(raw: AnyItem): PipelineResult {
   const g = makeGraph()
   const notes: string[] = []
   const backlog = uniqueBy(arr(raw.upgrades), i => key(i.id))
@@ -187,15 +187,16 @@ function buildUpgrade(raw: AnyItem, scopedToSource: boolean): PipelineResult {
   const backlogById = new Map(backlog.map(i => [key(i.id), i]))
   const upgradedIds = new Set(upgraded.map(u => key(u.id)))
   const wishedIds = new Set<string>()
-  let offBacklog = 0, otherSource = 0, stillFlagged = 0
+  let offBacklog = 0, stillFlagged = 0
 
   // Active wishlist items: tier → wishlist
+  // The wishlist is global (no source column), so all items are included even when
+  // scoped to a source. Items not in the backlog use their stored current_quality_tier.
   for (const w of wishlist) {
     const id = key(w.media_item_id)
     const match = id !== null ? backlogById.get(id) : undefined
     if (match && id !== null) { wishedIds.add(id); g.link(tierNode(0, match.quality_tier), sWish(), match) }
     else if (id !== null && upgradedIds.has(id)) { /* stale — already upgraded */ }
-    else if (scopedToSource) { otherSource++ /* the wishlist is global; this title isn't in the selected source's backlog */ }
     else { offBacklog++; g.link(tierNode(0, w.current_quality_tier), sWish(), { ...w, quality_tier: w.current_quality_tier }) }
   }
   // Backlog items not on wishlist: tier → not on wishlist
@@ -211,7 +212,6 @@ function buildUpgrade(raw: AnyItem, scopedToSource: boolean): PipelineResult {
   }
 
   if (offBacklog) notes.push(`${plural(offBacklog, 'wishlisted title')} ${offBacklog === 1 ? "isn't" : "aren't"} in the upgrade list; placed by the tier recorded on the wishlist.`)
-  if (otherSource) notes.push(`${plural(otherSource, 'wishlist entry', 'wishlist entries')} for titles outside this source left out.`)
   if (stillFlagged) notes.push(`${plural(stillFlagged, 'upgraded title')} ${stillFlagged === 1 ? 'is' : 'are'} still flagged at the new tier, so ${stillFlagged === 1 ? 'it appears' : 'they appear'} once as upgraded and once as needing work.`)
   if (unknownTiers.size) notes.push(`Unrecognised quality tier${unknownTiers.size > 1 ? 's' : ''}: ${[...unknownTiers].join(', ')}.`)
 
@@ -436,7 +436,7 @@ export function UpgradeSankey({ sourceId, expanded = false }: UpgradeSankeyProps
 
   const model = useMemo(() => {
     if (!rawData) return null
-    return { upgrade: buildUpgrade(rawData, !!sourceId), missing: buildMissing(rawData) }
+    return { upgrade: buildUpgrade(rawData), missing: buildMissing(rawData) }
   }, [rawData, sourceId])
 
   // The detail panel is derived from the current model, so it can never show stale data.
