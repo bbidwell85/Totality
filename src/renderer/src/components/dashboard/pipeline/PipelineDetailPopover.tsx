@@ -1,6 +1,6 @@
 // Pipeline detail popover — floating panel showing items for a selected node/link
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FixedSizeList as VirtualList } from 'react-window'
 import { X } from 'lucide-react'
 import { Select } from '../../ui/Input'
@@ -31,6 +31,8 @@ export function PipelineDetailPopover({
   const [filter, setFilter] = useState('')
   const [sortBy, setSortBy] = useState<SortBy>('title')
   const popoverRef = useRef<HTMLDivElement>(null)
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null)
+  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null)
 
   // Filter + sort
   const q = filter.trim().toLowerCase()
@@ -45,17 +47,51 @@ export function PipelineDetailPopover({
         return yb.localeCompare(ya)
       })
     }
-    // title sort is default from sortRows()
     return list
   }, [rows, q, sortBy])
 
+  // Reset drag when selection changes
+  useEffect(() => { setDragOffset(null) }, [title])
+
+  // Drag handling
+  const onDragStart = useCallback((e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('button, input, select')) return
+    e.preventDefault()
+    const el = popoverRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const parentRect = el.offsetParent?.getBoundingClientRect() ?? rect
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: rect.left - parentRect.left,
+      origY: rect.top - parentRect.top,
+    }
+    const onMove = (ev: MouseEvent) => {
+      if (!dragRef.current) return
+      setDragOffset({
+        x: dragRef.current.origX + (ev.clientX - dragRef.current.startX),
+        y: dragRef.current.origY + (ev.clientY - dragRef.current.startY),
+      })
+    }
+    const onUp = () => {
+      dragRef.current = null
+      document.removeEventListener('mousemove', onMove)
+      document.removeEventListener('mouseup', onUp)
+    }
+    document.addEventListener('mousemove', onMove)
+    document.addEventListener('mouseup', onUp)
+  }, [])
+
   // Smart positioning: opposite side of chart from selection
   const isLeftHalf = (anchorX ?? 0) < containerWidth / 2
-  const positionStyle: React.CSSProperties = {
-    top: Math.max(0, (anchorY ?? 100) - 120),
-    maxHeight: 'min(400px, calc(100% - 16px))',
-    ...(isLeftHalf ? { right: 0 } : { left: 0 }),
-  }
+  const positionStyle: React.CSSProperties = dragOffset
+    ? { left: dragOffset.x, top: dragOffset.y, maxHeight: 'min(400px, calc(100% - 16px))' }
+    : {
+      top: Math.max(0, (anchorY ?? 100) - 120),
+      maxHeight: 'min(400px, calc(100% - 16px))',
+      ...(isLeftHalf ? { right: 0 } : { left: 0 }),
+    }
 
   // Escape to close
   useEffect(() => {
@@ -94,11 +130,14 @@ export function PipelineDetailPopover({
   return (
     <div
       ref={popoverRef}
-      className="absolute z-30 w-80 bg-card border border-border rounded-2xl shadow-xl overflow-hidden"
-      style={positionStyle}
+      className="absolute z-30 w-80 bg-card border border-border rounded-2xl overflow-hidden"
+      style={{ ...positionStyle, boxShadow: '0 8px 32px rgba(0,0,0,0.35), 0 2px 8px rgba(0,0,0,0.2)' }}
     >
-      {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-border/30">
+      {/* Header — draggable */}
+      <div
+        className="flex items-center justify-between px-3 py-2 border-b border-border/30 cursor-grab active:cursor-grabbing select-none"
+        onMouseDown={onDragStart}
+      >
         <div className="min-w-0">
           <div className="text-label font-medium truncate">{title}</div>
           <div className="text-micro text-muted-foreground">

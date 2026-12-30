@@ -21,9 +21,11 @@ import { PipelineDetailPopover } from './PipelineDetailPopover'
 interface PipelineCardProps {
   sourceId?: string
   expanded?: boolean
+  /** Show only this pipeline (default: show all) */
+  filter?: 'upgrade' | 'missing'
 }
 
-export function PipelineCard({ sourceId, expanded = false }: PipelineCardProps) {
+export function PipelineCard({ sourceId, expanded = false, filter }: PipelineCardProps) {
   const { effectiveIsDark } = useTheme()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -54,7 +56,7 @@ export function PipelineCard({ sourceId, expanded = false }: PipelineCardProps) 
       const [upgradeMovies, upgradeTv, upgradeWishlist, upgraded,
         musicUpgrades, musicUpgraded,
         missingWishlistActive, missingWishlistCompleted,
-        collIncomplete, serIncomplete] = await Promise.all([
+        collIncomplete, serIncomplete, mediaIssuesData] = await Promise.all([
         window.electronAPI.getMediaItems({ needsUpgrade: true, type: 'movie', sourceId }),
         window.electronAPI.getMediaItems({ needsUpgrade: true, type: 'episode', sourceId }),
         window.electronAPI.wishlistGetAll({ reason: 'upgrade', status: 'active' }),
@@ -65,6 +67,7 @@ export function PipelineCard({ sourceId, expanded = false }: PipelineCardProps) 
         window.electronAPI.wishlistGetAll({ reason: 'missing', status: 'completed' }),
         window.electronAPI.collectionsGetIncomplete(sourceId),
         window.electronAPI.seriesGetIncomplete(sourceId),
+        window.electronAPI.getMediaIssues(sourceId),
       ])
       if (request !== requestRef.current) return
 
@@ -97,6 +100,7 @@ export function PipelineCard({ sourceId, expanded = false }: PipelineCardProps) 
         upgradeWishlist, upgraded,
         musicUpgrades: arr(musicUpgrades),
         musicUpgraded: arr(musicUpgraded),
+        mediaIssues: arr(mediaIssuesData),
         missingWishlistActive, missingWishlistCompleted,
         missingCollectionItems, missingSeriesItems,
         collectionGaps: missingCollectionItems.length,
@@ -175,9 +179,10 @@ export function PipelineCard({ sourceId, expanded = false }: PipelineCardProps) 
     )
   }
 
-  const pipelines = model
+  const allPipelines = model
     ? (['upgrade', 'missing'] as const).filter(name => model[name].graph.links.length > 0)
     : []
+  const pipelines = filter ? allPipelines.filter(n => n === filter) : allPipelines
   if (!model || pipelines.length === 0) {
     return (
       <div className="flex items-center justify-center py-4 text-muted-foreground text-caption">
@@ -188,39 +193,16 @@ export function PipelineCard({ sourceId, expanded = false }: PipelineCardProps) 
 
   const compact = !expanded
 
-  // Combined completion for compact ring
-  const overallPct = compact && pipelines.length > 0
-    ? Math.round(pipelines.reduce((s, n) => s + model[n].completionPct * model[n].graph.total, 0)
-        / Math.max(1, pipelines.reduce((s, n) => s + model[n].graph.total, 0)))
-    : 0
-
   return (
-    <div ref={wrapRef} className="relative w-full">
-      {compact ? (
-        /* Compact: side-by-side with completion ring */
-        <div className="flex gap-4 items-start">
-          {/* Completion ring */}
-          <div className="shrink-0 flex flex-col items-center gap-1">
-            <CompactRing pct={overallPct} />
-            <span className="text-micro text-muted-foreground">overall</span>
-          </div>
-          {/* Pipeline summaries side by side */}
-          <div className={`flex-1 min-w-0 grid ${pipelines.length > 1 ? 'grid-cols-2 gap-4' : ''}`}>
-            {pipelines.map(name => (
-              <section key={name} aria-label={model[name].title}>
-                <PipelineSummary p={model[name]} compact />
-              </section>
-            ))}
-          </div>
-        </div>
-      ) : (
-        /* Expanded: stacked with Sankey charts */
-        pipelines.map((name, index) => {
-          const p = model[name]
-          const last = index === pipelines.length - 1
-          return (
-            <section key={name} className={last ? '' : 'mb-6'} aria-label={p.title}>
-              <PipelineSummary p={p} compact={false} />
+    <div ref={wrapRef} className={`relative w-full ${compact ? '' : 'h-full flex flex-col'}`}>
+      {/* Pipeline sections — compact: full-width stacked rows; expanded: with Sankey charts */}
+      {pipelines.map((name, index) => {
+        const p = model[name]
+        const last = index === pipelines.length - 1
+        return (
+          <section key={name} className={`${last ? '' : (compact ? 'mb-3' : 'mb-6')} ${compact ? '' : 'flex-1 flex flex-col min-h-0'}`} aria-label={p.title}>
+            <PipelineSummary p={p} compact={compact} />
+            {!compact && (
               <SankeyChart
                 name={name}
                 pipeline={p}
@@ -229,10 +211,10 @@ export function PipelineCard({ sourceId, expanded = false }: PipelineCardProps) 
                 selectedKey={selection && selection.pipeline === name ? `${selection.kind}|${selection.id}` : null}
                 onSelect={onSelect}
               />
-            </section>
-          )
-        })
-      )}
+            )}
+          </section>
+        )
+      })}
 
       {/* Detail popover */}
       {detail && expanded && (
@@ -252,22 +234,3 @@ export function PipelineCard({ sourceId, expanded = false }: PipelineCardProps) 
   )
 }
 
-function CompactRing({ pct }: { pct: number }) {
-  const r = 28, sw = 5
-  const circ = 2 * Math.PI * r
-  const offset = circ - (circ * pct / 100)
-  const color = pct >= 50 ? 'hsl(var(--foreground))' : 'hsl(var(--muted-foreground))'
-  return (
-    <div className="relative" style={{ width: 68, height: 68 }}>
-      <svg viewBox="0 0 68 68" className="w-full h-full -rotate-90">
-        <circle cx="34" cy="34" r={r} fill="none" stroke="hsl(var(--muted) / 0.3)" strokeWidth={sw} />
-        <circle cx="34" cy="34" r={r} fill="none" stroke={color} strokeWidth={sw}
-          strokeLinecap="round" strokeDasharray={`${circ}`} strokeDashoffset={offset}
-          className="transition-[stroke-dashoffset] duration-700 ease-out" />
-      </svg>
-      <div className="absolute inset-0 flex items-center justify-center">
-        <span className="text-label font-semibold">{pct}%</span>
-      </div>
-    </div>
-  )
-}

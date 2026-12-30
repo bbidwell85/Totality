@@ -7,7 +7,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useToast } from '../../contexts/ToastContext'
 import { FixedSizeList as VirtualList, VariableSizeList } from 'react-window'
-import { Sparkles, Library, ListChecks, Tv, Film, Music, Disc3, CircleFadingArrowUp, ChevronDown, Plus, EyeOff, HardDrive, BarChart3, Users, Search, Loader2, X, ArrowUpDown, Star, WifiOff, RefreshCw, AlertTriangle, Maximize2, Minimize2 } from 'lucide-react'
+import { Sparkles, Library, ListChecks, Tv, Film, Music, Disc3, CircleFadingArrowUp, ChevronDown, Plus, EyeOff, Users, Search, Loader2, X, ArrowUpDown, WifiOff, RefreshCw, Maximize2, Minimize2 } from 'lucide-react'
 import { AddToWishlistButton } from '../wishlist/AddToWishlistButton'
 import { MediaDetails } from '../library/MediaDetails'
 import { useSources } from '../../contexts/SourceContext'
@@ -174,7 +174,7 @@ export function Dashboard({
 
   // Expanded state for expandable rows
   const [expandedCollections, setExpandedCollections] = useState<Set<number>>(new Set())
-  const [sankeyExpanded, setSankeyExpanded] = useState(false)
+  const [sankeyExpanded, setSankeyExpanded] = useState<'upgrade' | 'missing' | null>(null)
   const [expandedSeries, setExpandedSeries] = useState<Set<number>>(new Set())
   const [expandedArtists, setExpandedArtists] = useState<Set<number>>(new Set())
 
@@ -1413,15 +1413,19 @@ export function Dashboard({
       }}>
       {/* Expanded pipeline — full overlay */}
       {sankeyExpanded && (
-        <div className="absolute inset-0 z-20 overflow-y-auto">
-          <div className="bg-card rounded-2xl shadow-xl p-4 relative min-h-full">
+        <div className="absolute inset-0 z-20 flex flex-col">
+          <div className="bg-card rounded-2xl shadow-xl p-4 relative flex-1 flex flex-col min-h-0">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-muted-foreground" />
-                <span className="text-caption text-muted-foreground font-medium">Progress</span>
+                {sankeyExpanded === 'upgrade'
+                  ? <CircleFadingArrowUp className="w-4 h-4 text-muted-foreground" />
+                  : <ListChecks className="w-4 h-4 text-muted-foreground" />}
+                <span className="text-caption text-muted-foreground font-medium">
+                  {sankeyExpanded === 'upgrade' ? 'Quality upgrades' : 'Missing content'}
+                </span>
               </div>
               <button
-                onClick={() => setSankeyExpanded(false)}
+                onClick={() => setSankeyExpanded(null)}
                 className="flex items-center gap-1.5 text-caption text-muted-foreground hover:text-foreground transition-colors z-10"
               >
                 <span>Close</span>
@@ -1431,6 +1435,7 @@ export function Dashboard({
             <UpgradeSankey
               sourceId={activeSourceId || undefined}
               expanded
+              filter={sankeyExpanded}
             />
           </div>
         </div>
@@ -1468,17 +1473,17 @@ export function Dashboard({
       {/* ══════════════ BENTO CARDS ══════════════ */}
       {!hasNothing && (
         <div className="shrink-0 space-y-4">
-          {/* Row 1: Pipeline + Library & Storage */}
+          {/* Row 1: Quality upgrades + Missing content */}
           <div className={`grid ${isTablet ? 'grid-cols-1' : 'grid-cols-2'} gap-4`}>
-            {/* Pipeline */}
+            {/* Quality upgrades */}
             <div className="bg-card rounded-2xl shadow-xl p-4">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4 text-muted-foreground" />
-                  <span className="text-caption text-muted-foreground font-medium">Progress</span>
+                  <CircleFadingArrowUp className="w-4 h-4 text-muted-foreground" />
+                  <span className="text-caption text-muted-foreground font-medium">Quality upgrades</span>
                 </div>
                 <button
-                  onClick={() => setSankeyExpanded(true)}
+                  onClick={() => setSankeyExpanded('upgrade')}
                   className="flex items-center gap-1.5 text-caption text-muted-foreground hover:text-foreground transition-colors"
                 >
                   <span>View details</span>
@@ -1487,108 +1492,29 @@ export function Dashboard({
               </div>
               <UpgradeSankey
                 sourceId={activeSourceId || undefined}
+                filter="upgrade"
               />
             </div>
 
-            {/* Library & Storage */}
-            <div className="bg-card rounded-2xl shadow-xl p-4 flex flex-col gap-4">
-              {/* Library */}
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <Library className="w-4 h-4 text-muted-foreground" />
-                  <span className="text-caption text-muted-foreground font-medium">Library</span>
+            {/* Missing content */}
+            <div className="bg-card rounded-2xl shadow-xl p-4">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2">
+                  <ListChecks className="w-4 h-4 text-muted-foreground" />
+                  <span className="text-caption text-muted-foreground font-medium">Missing content</span>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <div className="text-micro text-muted-foreground font-medium mb-1">Owned</div>
-                    <div className="flex flex-col gap-0.5 text-caption text-muted-foreground">
-                      {libraryStats && libraryStats.totalMovies > 0 && (
-                        <span className="flex items-center gap-1.5"><Film className="w-3 h-3" /><AnimatedNumber value={libraryStats.totalMovies} locale /> movies</span>
-                      )}
-                      {libraryStats && libraryStats.totalShows > 0 && (
-                        <span className="flex items-center gap-1.5"><Tv className="w-3 h-3" /><AnimatedNumber value={libraryStats.totalShows} locale /> shows</span>
-                      )}
-                      {musicStats && musicStats.totalTracks > 0 && (
-                        <span className="flex items-center gap-1.5"><Music className="w-3 h-3" /><AnimatedNumber value={musicStats.totalTracks} locale /> tracks</span>
-                      )}
-                      {duplicateCount > 0 && (
-                        <span className="flex items-center gap-1.5"><Library className="w-3 h-3" /><AnimatedNumber value={duplicateCount} /> dupes</span>
-                      )}
-                      {mediaIssues.length > 0 && (
-                        <span className="flex items-center gap-1.5 text-amber-500"><AlertTriangle className="w-3 h-3" /><AnimatedNumber value={mediaIssues.length} /> issue{mediaIssues.length !== 1 ? 's' : ''}</span>
-                      )}
-                      {sources.length > 0 && (
-                        <span className="flex items-center gap-1.5"><Users className="w-3 h-3" />{sources.length} source{sources.length !== 1 ? 's' : ''}</span>
-                      )}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-micro text-muted-foreground font-medium mb-1">Wishlist</div>
-                    <div className="flex flex-col gap-0.5 text-caption text-muted-foreground">
-                      {wishlistCounts.active > 0 ? (
-                        <>
-                          <span className="flex items-center gap-1.5"><Star className="w-3 h-3" /><AnimatedNumber value={wishlistCounts.active} /> active</span>
-                          {wishlistCounts.missing > 0 && (
-                            <span className="flex items-center gap-1.5"><ListChecks className="w-3 h-3" /><AnimatedNumber value={wishlistCounts.missing} /> missing</span>
-                          )}
-                          {wishlistCounts.upgrade > 0 && (
-                            <span className="flex items-center gap-1.5"><CircleFadingArrowUp className="w-3 h-3" /><AnimatedNumber value={wishlistCounts.upgrade} /> upgrades</span>
-                          )}
-                          {wishlistCounts.completed > 0 && (
-                            <span className="flex items-center gap-1.5 text-muted-foreground/50"><AnimatedNumber value={wishlistCounts.completed} /> completed</span>
-                          )}
-                        </>
-                      ) : (
-                        <span className="text-muted-foreground/40">No items</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                <button
+                  onClick={() => setSankeyExpanded('missing')}
+                  className="flex items-center gap-1.5 text-caption text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <span>View details</span>
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
               </div>
-
-              {/* Storage */}
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <HardDrive className="w-4 h-4 text-muted-foreground" />
-                  <span className="text-caption text-muted-foreground font-medium">Storage</span>
-                  {storageAnalytics && (
-                    <span className="text-caption text-muted-foreground ml-auto">
-                      {storageAnalytics.totalSize >= 1e12
-                        ? `${(storageAnalytics.totalSize / 1e12).toFixed(1)} TB`
-                        : `${(storageAnalytics.totalSize / 1e9).toFixed(0)} GB`}
-                    </span>
-                  )}
-                </div>
-                {storageAnalytics ? (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <div className="text-micro text-muted-foreground font-medium mb-1">Video</div>
-                      <div className="flex flex-col gap-0.5">
-                        {storageAnalytics.byCodec.slice(0, 4).map(c => (
-                          <div key={c.codec} className="flex items-center justify-between text-caption">
-                            <span className="text-muted-foreground font-mono">{c.codec}</span>
-                            <span className="text-muted-foreground">{c.count.toLocaleString()}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-micro text-muted-foreground font-medium mb-1">Audio</div>
-                      <div className="flex flex-col gap-0.5">
-                        {(storageAnalytics.music?.byCodec || []).slice(0, 4).map(c => (
-                          <div key={c.codec} className="flex items-center justify-between text-caption">
-                            <span className="text-muted-foreground font-mono">{c.codec}</span>
-                            <span className="text-muted-foreground">{c.count.toLocaleString()}</span>
-                          </div>
-                        ))}
-                        {(!storageAnalytics.music || storageAnalytics.music.totalTracks === 0) && (
-                          <span className="text-caption text-muted-foreground/40">No music</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ) : <div className="text-caption text-muted-foreground">—</div>}
-              </div>
+              <UpgradeSankey
+                sourceId={activeSourceId || undefined}
+                filter="missing"
+              />
             </div>
           </div>
 

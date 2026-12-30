@@ -551,6 +551,26 @@ export class BetterSQLiteService {
       console.log('[BetterSQLite] previous_quality_tier cleanup note:', getErrorMessage(error))
     }
 
+    // Migration: Reset upgrade tracking baseline after scoring formula changes.
+    // Clears all previous_quality_tier and upgraded_at so the pipeline chart starts clean.
+    // Real upgrades will be detected on subsequent scans.
+    try {
+      const baselineKey = 'scoring_baseline_v1'
+      const hasBaseline = this.db.prepare('SELECT 1 FROM settings WHERE key = ?').get(baselineKey)
+      if (!hasBaseline) {
+        const videoCleared = this.db.prepare(
+          'UPDATE quality_scores SET previous_quality_tier = NULL, upgraded_at = NULL WHERE upgraded_at IS NOT NULL'
+        ).run()
+        const musicCleared = this.db.prepare(
+          'UPDATE music_quality_scores SET previous_quality_tier = NULL, upgraded_at = NULL WHERE upgraded_at IS NOT NULL'
+        ).run()
+        this.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(baselineKey, new Date().toISOString())
+        console.log(`[BetterSQLite] Migration: Reset upgrade tracking baseline (${videoCleared.changes} video, ${musicCleared.changes} music)`)
+      }
+    } catch (error: unknown) {
+      console.log('[BetterSQLite] Scoring baseline migration note:', getErrorMessage(error))
+    }
+
     // Create indexes for performance
     try {
       this.db.exec('CREATE INDEX IF NOT EXISTS idx_media_items_tmdb_id ON media_items(tmdb_id) WHERE tmdb_id IS NOT NULL')
@@ -1491,7 +1511,7 @@ export class BetterSQLiteService {
    */
   getRecentlyUpgraded(days: number = 30, sourceId?: string): Array<{
     id: number; title: string; year: number | null; type: string
-    poster_url: string | null; quality_tier: string
+    poster_url: string | null; quality_tier: string; tier_quality: string
     previous_quality_tier: string; upgraded_at: string
     series_title: string | null; season_number: number | null; episode_number: number | null
   }> {
@@ -1508,7 +1528,7 @@ export class BetterSQLiteService {
     }
     return this.db.prepare(`
       SELECT m.id, m.title, m.year, m.type, m.poster_url,
-        qs.quality_tier, qs.previous_quality_tier, qs.upgraded_at,
+        qs.quality_tier, qs.tier_quality, qs.previous_quality_tier, qs.upgraded_at,
         m.series_title, m.season_number, m.episode_number
       FROM quality_scores qs
       JOIN media_items m ON m.id = qs.media_item_id
@@ -1518,7 +1538,7 @@ export class BetterSQLiteService {
       LIMIT 50
     `).all(...params) as Array<{
       id: number; title: string; year: number | null; type: string
-      poster_url: string | null; quality_tier: string
+      poster_url: string | null; quality_tier: string; tier_quality: string
       previous_quality_tier: string; upgraded_at: string
       series_title: string | null; season_number: number | null; episode_number: number | null
     }>

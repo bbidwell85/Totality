@@ -203,7 +203,15 @@ export function buildUpgrade(raw: AnyItem, isDark = true): PipelineResult {
   const backlogById = new Map(backlog.map(i => [key(i.id), i]))
   const upgradedIds = new Set(upgraded.map(u => key(u.id)))
   const wishedIds = new Set<string>()
+  const issueWished = new Set<number>()
   let offBacklog = 0, stillFlagged = 0
+
+  // Build issue lookup by title+series for matching wishlist items
+  const issueLookup = new Set(
+    arr(raw.mediaIssues).map(i => `${(i.title || '').toLowerCase()}|${(i.series_title || '').toLowerCase()}`)
+  )
+  const isIssueItem = (w: AnyItem): boolean =>
+    issueLookup.has(`${(w.title || '').toLowerCase()}|${(w.series_title || '').toLowerCase()}`)
 
   // Active wishlist items: tier -> wishlist
   for (const w of wishlist) {
@@ -211,6 +219,19 @@ export function buildUpgrade(raw: AnyItem, isDark = true): PipelineResult {
     const match = id !== null ? backlogById.get(id) : undefined
     if (match && id !== null) { wishedIds.add(id); g.link(tierNode(0, match.quality_tier), sWish(), match) }
     else if (id !== null && upgradedIds.has(id)) { /* stale — already upgraded */ }
+    else if (isIssueItem(w)) {
+      // Item matches a media issue — route from "Has issues" instead of unknown tier
+      const issueNode = g.node(0, 'Has issues', C.issues, TIER_ORDER.length + MUSIC_TIER_ORDER.length + 100)
+      g.link(issueNode, sWish(), { ...w, quality_tier: 'issues' })
+      // Track which issues are wishlisted so we don't also link them to No action
+      for (let i = 0; i < arr(raw.mediaIssues).length; i++) {
+        const issue = arr(raw.mediaIssues)[i]
+        if ((issue.title || '').toLowerCase() === (w.title || '').toLowerCase() &&
+            (issue.series_title || '').toLowerCase() === (w.series_title || '').toLowerCase()) {
+          issueWished.add(i)
+        }
+      }
+    }
     else { offBacklog++; g.link(tierNode(0, w.current_quality_tier), sWish(), { ...w, quality_tier: w.current_quality_tier }) }
   }
   // Video backlog items not on wishlist: tier -> no action
@@ -218,20 +239,47 @@ export function buildUpgrade(raw: AnyItem, isDark = true): PipelineResult {
     const id = key(item.id)
     if (id === null || !wishedIds.has(id)) g.link(tierNode(0, item.quality_tier), sIdle(), item)
   }
-  // Video upgraded items: tier -> wishlist -> "Now X" tier
+  // Quality label for the upgraded column: "SD High", "1080p Medium"
+  const qualityLabel = (tier: unknown, quality: unknown): string => {
+    const t = tierLabel(key(tier) || 'Unknown')
+    const q = String(quality || 'Unknown')
+    const qWord = q === 'HIGH' ? 'High' : q === 'MEDIUM' ? 'Medium' : q === 'LOW' ? 'Low' : q
+    return `${t} ${qWord}`
+  }
+
+  // Video upgraded items: tier -> wishlist -> "tier quality" node
   for (const u of upgraded) {
     if (backlogById.has(key(u.id))) stillFlagged++
     g.link(tierNode(0, normalizeTier(u.previous_quality_tier)), sWish(), u)
-    g.link(sWish(), tierNode(2, u.quality_tier, 'Now '), u)
+    const label = qualityLabel(u.quality_tier, u.tier_quality)
+    const t = key(u.quality_tier) || 'Unknown'
+    const order = TIER_ORDER.indexOf(t) >= 0 ? TIER_ORDER.indexOf(t) * 10 : 100
+    const qOrder = u.tier_quality === 'HIGH' ? 0 : u.tier_quality === 'MEDIUM' ? 1 : 2
+    g.link(sWish(), g.node(2, label, TIER_COLORS[t] || C.unknownTier, order + qOrder), u)
   }
   // Music backlog: tier -> no action
   for (const album of musicBacklog) {
     g.link(tierNode(0, album.quality_tier), sIdle(), { ...album, title: album.title, poster_url: album.thumb_url })
   }
-  // Music upgraded: tier -> wishlist -> "Now X" tier
+  // Music upgraded: tier -> wishlist -> "tier quality" node
   for (const u of musicUpgraded) {
     g.link(tierNode(0, normalizeTier(u.previous_quality_tier)), sWish(), u)
-    g.link(sWish(), tierNode(2, u.quality_tier, 'Now '), u)
+    const label = qualityLabel(u.quality_tier, u.tier_quality)
+    const t = key(u.quality_tier) || 'Unknown'
+    const order = MUSIC_TIER_ORDER.indexOf(t) >= 0 ? (TIER_ORDER.length + MUSIC_TIER_ORDER.indexOf(t)) * 10 : 100
+    const qOrder = u.tier_quality === 'HIGH' ? 0 : u.tier_quality === 'MEDIUM' ? 1 : 2
+    g.link(sWish(), g.node(2, label, TIER_COLORS[t] || C.unknownTier, order + qOrder), u)
+  }
+
+  // Media issues: "Has issues" in column 0 — unwishlisted ones flow to "No action"
+  const issues = arr(raw.mediaIssues)
+  if (issues.length > 0) {
+    const issueSource = g.node(0, 'Has issues', C.issues, TIER_ORDER.length + MUSIC_TIER_ORDER.length + 100)
+    for (let i = 0; i < issues.length; i++) {
+      if (!issueWished.has(i)) {
+        g.link(issueSource, sIdle(), issues[i])
+      }
+    }
   }
 
   if (offBacklog) notes.push(`${plural(offBacklog, 'wishlisted title')} ${offBacklog === 1 ? "isn't" : "aren't"} in the upgrade list; placed by the tier recorded on the wishlist.`)

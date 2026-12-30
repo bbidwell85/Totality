@@ -6,10 +6,10 @@ export const DETAIL_LIMIT = 100
 export const TIER_ORDER = ['SD', '720p', '1080p', '4K']
 export const MUSIC_TIER_ORDER = ['LOSSY_LOW', 'LOSSY_MID', 'LOSSY_HIGH', 'LOSSLESS', 'HI_RES']
 
-// Video tier colors
+// Video tier colors — quality progression: rose → blue → cyan → purple
 const TIER_COLORS_DARK: Record<string, string> = {
-  SD: 'hsl(8 70% 62%)',
-  '720p': 'hsl(38 80% 60%)',
+  SD: 'hsl(345 50% 62%)',
+  '720p': 'hsl(230 50% 68%)',
   '1080p': 'hsl(190 60% 55%)',
   '4K': 'hsl(265 60% 72%)',
   // Music tiers — warm teal ramp (hue 155-175), distinct from video
@@ -20,8 +20,8 @@ const TIER_COLORS_DARK: Record<string, string> = {
   HI_RES: 'hsl(175 65% 60%)',
 }
 const TIER_COLORS_LIGHT: Record<string, string> = {
-  SD: 'hsl(8 65% 48%)',
-  '720p': 'hsl(38 75% 42%)',
+  SD: 'hsl(345 45% 46%)',
+  '720p': 'hsl(230 40% 48%)',
   '1080p': 'hsl(190 65% 38%)',
   '4K': 'hsl(265 50% 52%)',
   // Music tiers
@@ -37,6 +37,7 @@ const C_DARK = {
   idle: 'hsl(220 10% 58%)',
   wishlist: 'hsl(213 85% 62%)',
   done: 'hsl(145 60% 50%)',
+  issues: 'hsl(38 85% 58%)',
   collection: 'hsl(280 45% 65%)',
   series: 'hsl(325 50% 65%)',
   other: 'hsl(220 10% 72%)',
@@ -45,6 +46,7 @@ const C_LIGHT = {
   unknownTier: 'hsl(220 10% 46%)',
   idle: 'hsl(220 12% 42%)',
   wishlist: 'hsl(213 80% 42%)',
+  issues: 'hsl(38 75% 42%)',
   done: 'hsl(145 55% 36%)',
   collection: 'hsl(280 40% 48%)',
   series: 'hsl(325 45% 48%)',
