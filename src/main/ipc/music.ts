@@ -333,6 +333,21 @@ export function registerMusicHandlers(): void {
   })
 
   /**
+   * Get recently upgraded music albums
+   */
+  ipcMain.handle('music:getRecentlyUpgradedMusic', async (_event, days?: unknown, sourceId?: unknown) => {
+    try {
+      const validDays = (days != null) ? validateInput(z.number().int().positive(), days, 'music:getRecentlyUpgradedMusic') : 365
+      const validSourceId = (sourceId != null) ? validateInput(OptionalSourceIdSchema, sourceId, 'music:getRecentlyUpgradedMusic') : undefined
+      const db = getDatabase()
+      return db.getRecentlyUpgradedMusic(validDays, validSourceId)
+    } catch (error: unknown) {
+      console.error('[music:getRecentlyUpgradedMusic] Error:', error)
+      throw error
+    }
+  })
+
+  /**
    * Get albums that need quality upgrades
    */
   ipcMain.handle('music:getAlbumsNeedingUpgrade', async (_event, limit?: unknown, sourceId?: unknown) => {

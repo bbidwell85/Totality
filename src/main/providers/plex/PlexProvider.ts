@@ -926,13 +926,26 @@ export class PlexProvider implements MediaProvider {
 
     if (sinceTimestamp) {
       const unixSeconds = Math.floor(sinceTimestamp.getTime() / 1000)
-      console.log(`[PlexProvider ${this.sourceId}] Incremental scan: fetching items added after ${sinceTimestamp.toISOString()}`)
+      console.log(`[PlexProvider ${this.sourceId}] Incremental scan: fetching items added or updated after ${sinceTimestamp.toISOString()}`)
 
-      // Fetch newly added items (by timestamp filter)
-      const addedItems = await this.paginatedPlexFetch<PlexMediaItem>(url, { 'addedAt>': unixSeconds })
+      // Fetch newly added items AND recently updated items (file replacements update updatedAt, not addedAt)
+      const [addedItems, updatedItems] = await Promise.all([
+        this.paginatedPlexFetch<PlexMediaItem>(url, { 'addedAt>': unixSeconds }),
+        this.paginatedPlexFetch<PlexMediaItem>(url, { 'updatedAt>': unixSeconds }),
+      ])
 
-      console.log(`[PlexProvider ${this.sourceId}] Incremental scan found ${addedItems.length} new items`)
-      return addedItems
+      // Merge and deduplicate by ratingKey
+      const seen = new Set<string>()
+      const merged: PlexMediaItem[] = []
+      for (const item of [...addedItems, ...updatedItems]) {
+        if (!seen.has(item.ratingKey)) {
+          seen.add(item.ratingKey)
+          merged.push(item)
+        }
+      }
+
+      console.log(`[PlexProvider ${this.sourceId}] Incremental scan found ${addedItems.length} new + ${updatedItems.length} updated = ${merged.length} unique items`)
+      return merged
     }
 
     return await this.paginatedPlexFetch<PlexMediaItem>(url)

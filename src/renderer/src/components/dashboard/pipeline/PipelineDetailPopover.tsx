@@ -1,0 +1,197 @@
+// Pipeline detail popover — floating panel showing items for a selected node/link
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { FixedSizeList as VirtualList } from 'react-window'
+import { X } from 'lucide-react'
+import { Select } from '../../ui/Input'
+import { AddToWishlistButton } from '../../wishlist/AddToWishlistButton'
+import type { DetailRow } from './pipelineData'
+import { fmt, plural } from './pipelineData'
+import { DETAIL_LIMIT } from './pipelineConstants'
+
+type SortBy = 'title' | 'quality' | 'year'
+
+interface PipelineDetailPopoverProps {
+  title: string
+  count: number
+  unit: string
+  pipeline: string
+  rows: DetailRow[]
+  anchorY?: number
+  anchorX?: number
+  containerWidth: number
+  onClose: () => void
+}
+
+const ROW_HEIGHT = 52
+
+export function PipelineDetailPopover({
+  title, count, unit, pipeline, rows, anchorY, anchorX, containerWidth, onClose,
+}: PipelineDetailPopoverProps) {
+  const [filter, setFilter] = useState('')
+  const [sortBy, setSortBy] = useState<SortBy>('title')
+  const popoverRef = useRef<HTMLDivElement>(null)
+
+  // Filter + sort
+  const q = filter.trim().toLowerCase()
+  const processed = useMemo(() => {
+    let list = q ? rows.filter(r => r.search.includes(q)) : rows
+    if (sortBy === 'quality') {
+      list = [...list].sort((a, b) => a.sub.localeCompare(b.sub))
+    } else if (sortBy === 'year') {
+      list = [...list].sort((a, b) => {
+        const ya = /\b(19|20)\d{2}\b/.exec(a.sub)?.[0] || '0'
+        const yb = /\b(19|20)\d{2}\b/.exec(b.sub)?.[0] || '0'
+        return yb.localeCompare(ya)
+      })
+    }
+    // title sort is default from sortRows()
+    return list
+  }, [rows, q, sortBy])
+
+  // Smart positioning: opposite side of chart from selection
+  const isLeftHalf = (anchorX ?? 0) < containerWidth / 2
+  const positionStyle: React.CSSProperties = {
+    top: Math.max(0, (anchorY ?? 100) - 120),
+    maxHeight: 'min(400px, calc(100% - 16px))',
+    ...(isLeftHalf ? { right: 0 } : { left: 0 }),
+  }
+
+  // Escape to close
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); onClose() }
+    }
+    document.addEventListener('keydown', handler)
+    return () => document.removeEventListener('keydown', handler)
+  }, [onClose])
+
+  const useVirtual = processed.length > 50
+  const displayRows = useVirtual ? processed : processed.slice(0, DETAIL_LIMIT)
+
+  const renderRow = ({ index, style }: { index: number; style?: React.CSSProperties }) => {
+    const row = displayRows[index]
+    if (!row) return null
+    return (
+      <div
+        key={`${row.sortKey}|${index}`}
+        style={style}
+        className="flex items-center gap-2.5 px-3 py-1.5 text-caption hover:bg-muted/50 transition-colors"
+      >
+        {row.poster
+          ? <img src={row.poster} alt="" className="w-7 h-10 object-cover rounded shrink-0" loading="lazy" referrerPolicy="no-referrer"
+              onError={e => { e.currentTarget.style.visibility = 'hidden' }} />
+          : <div className="w-7 h-10 bg-muted rounded shrink-0" />}
+        <div className="flex-1 min-w-0">
+          <div className="truncate font-medium">{row.title}</div>
+          {row.sub && <div className="text-micro text-muted-foreground truncate">{row.sub}</div>}
+        </div>
+        <WishlistAction item={row.item} />
+      </div>
+    )
+  }
+
+  return (
+    <div
+      ref={popoverRef}
+      className="absolute z-30 w-80 bg-card border border-border rounded-2xl shadow-xl overflow-hidden"
+      style={positionStyle}
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between px-3 py-2 border-b border-border/30">
+        <div className="min-w-0">
+          <div className="text-label font-medium truncate">{title}</div>
+          <div className="text-micro text-muted-foreground">
+            {pipeline} · {plural(count, unit)}
+          </div>
+        </div>
+        <button
+          onClick={onClose}
+          className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded"
+          aria-label="Close detail panel"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Controls: filter + sort */}
+      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-border/30">
+        <input
+          type="search"
+          placeholder="Filter..."
+          aria-label="Filter this list"
+          value={filter}
+          onChange={e => setFilter(e.target.value)}
+          className="flex-1 min-w-0 bg-transparent text-caption text-foreground placeholder:text-muted-foreground outline-none"
+        />
+        <Select
+          inputSize="sm"
+          value={sortBy}
+          onChange={e => setSortBy(e.target.value as SortBy)}
+          className="w-auto shrink-0"
+        >
+          <option value="title">Title</option>
+          <option value="quality">Quality</option>
+          <option value="year">Year</option>
+        </Select>
+      </div>
+
+      {/* Rows */}
+      <div className="overflow-y-auto" style={{ maxHeight: 300 }}>
+        {useVirtual ? (
+          <VirtualList
+            height={Math.min(300, displayRows.length * ROW_HEIGHT)}
+            itemCount={displayRows.length}
+            itemSize={ROW_HEIGHT}
+            width="100%"
+          >
+            {renderRow}
+          </VirtualList>
+        ) : (
+          <>
+            {displayRows.map((_, i) => renderRow({ index: i }))}
+            {processed.length > DETAIL_LIMIT && (
+              <div className="px-3 py-1.5 text-caption text-muted-foreground">
+                Showing {DETAIL_LIMIT} of {fmt(processed.length)}.
+              </div>
+            )}
+          </>
+        )}
+        {processed.length === 0 && (
+          <div className="px-3 py-3 text-caption text-muted-foreground text-center">
+            {q ? 'No matches' : count > 0 ? 'Only a total is available for this group.' : 'No items'}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function WishlistAction({ item }: { item: Record<string, any> }) {
+  // Determine media type from item data
+  const isMusic = !!item.artist_name && !item.type
+  const isEpisode = item.type === 'episode'
+  const mediaType = isMusic ? 'album' as const : isEpisode ? 'episode' as const : 'movie' as const
+
+  return (
+    <AddToWishlistButton
+      mediaType={mediaType}
+      title={item.title || item.name || ''}
+      year={item.year}
+      tmdbId={item.tmdb_id}
+      posterUrl={item.poster_url || item.thumb_url}
+      seriesTitle={item.series_title}
+      seasonNumber={item.season_number}
+      episodeNumber={item.episode_number}
+      artistName={item.artist_name}
+      musicbrainzId={item.musicbrainz_id}
+      reason="upgrade"
+      mediaItemId={item.id}
+      currentQualityTier={item.quality_tier}
+      currentQualityLevel={item.tier_quality}
+      currentResolution={item.resolution}
+      compact
+    />
+  )
+}

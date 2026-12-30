@@ -339,7 +339,7 @@ export function TopBar({
   return (
     <header
       id="top-bar"
-      className="fixed top-0 left-0 right-0 z-100 bg-black/72 backdrop-blur-xl text-white shadow-xl flex items-stretch"
+      className="fixed top-0 left-0 right-0 z-100 bg-black/90 backdrop-blur-xl text-white shadow-xl flex items-stretch"
       role="banner"
       aria-label="Main navigation"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}

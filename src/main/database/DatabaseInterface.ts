@@ -122,7 +122,7 @@ export interface DatabaseServiceInterface {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   getRecentlyUpgraded(days?: number, sourceId?: string): any[]
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  getRecentlyUpgradedMusic(days?: number): any[]
+  getRecentlyUpgradedMusic(days?: number, sourceId?: string): any[]
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   getAggregatedSourceStats(): any
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -234,7 +234,7 @@ export interface DatabaseServiceInterface {
   getWishlistCountsByReason(): Record<string, number>
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   getActiveWishlistItems(): any[]
-  wishlistItemExists(tmdbId?: string, musicbrainzId?: string, mediaItemId?: number): boolean
+  wishlistItemExists(tmdbId?: string, musicbrainzId?: string, mediaItemId?: number, seasonNumber?: number | null): boolean
 
   // --- Notifications ---
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -189,6 +189,7 @@ export const RPC_CHANNEL_MAP: Record<string, string> = {
   musicCountTracks: 'music:countTracks',
   musicGetAlbumQuality: 'music:getAlbumQuality',
   musicGetAlbumsNeedingUpgrade: 'music:getAlbumsNeedingUpgrade',
+  musicGetRecentlyUpgradedMusic: 'music:getRecentlyUpgradedMusic',
   musicAnalyzeAllQuality: 'music:analyzeAllQuality',
   musicAnalyzeAll: 'music:analyzeAll',
   musicCancelAnalysis: 'music:cancelAnalysis',

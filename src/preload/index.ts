@@ -449,6 +449,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Music Quality Analysis
   musicGetAlbumQuality: (albumId: number) => ipcRenderer.invoke('music:getAlbumQuality', albumId),
   musicGetAlbumsNeedingUpgrade: (limit?: number, sourceId?: string) => ipcRenderer.invoke('music:getAlbumsNeedingUpgrade', limit, sourceId),
+  musicGetRecentlyUpgradedMusic: (days?: number, sourceId?: string) => ipcRenderer.invoke('music:getRecentlyUpgradedMusic', days, sourceId),
   musicAnalyzeAllQuality: (sourceId?: string) => ipcRenderer.invoke('music:analyzeAllQuality', sourceId),
   onMusicQualityProgress: (callback: (progress: unknown) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, progress: unknown) => callback(progress)
@@ -1432,6 +1433,7 @@ export interface ElectronAPI {
   // Music Quality Analysis
   musicGetAlbumQuality: (albumId: number) => Promise<unknown | null>
   musicGetAlbumsNeedingUpgrade: (limit?: number, sourceId?: string) => Promise<unknown[]>
+  musicGetRecentlyUpgradedMusic: (days?: number, sourceId?: string) => Promise<Array<{ album_id: number; title: string; artist_name: string; quality_tier: string; previous_quality_tier: string; upgraded_at: string }>>
   musicAnalyzeAllQuality: (sourceId?: string) => Promise<{ success: boolean; analyzed: number }>
   onMusicQualityProgress: (callback: (progress: unknown) => void) => () => void
 

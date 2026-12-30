@@ -147,12 +147,13 @@ export function registerWishlistHandlers() {
   /**
    * Check if an item already exists in the wishlist
    */
-  ipcMain.handle('wishlist:checkExists', async (_event, tmdbId?: unknown, musicbrainzId?: unknown, mediaItemId?: unknown) => {
+  ipcMain.handle('wishlist:checkExists', async (_event, tmdbId?: unknown, musicbrainzId?: unknown, mediaItemId?: unknown, seasonNumber?: unknown) => {
     try {
       const validTmdbId = tmdbId !== undefined ? validateInput(z.string().max(20), tmdbId, 'wishlist:checkExists') : undefined
       const validMusicbrainzId = musicbrainzId !== undefined ? validateInput(z.string().max(100), musicbrainzId, 'wishlist:checkExists') : undefined
       const validMediaItemId = mediaItemId !== undefined ? validateInput(PositiveIntSchema, mediaItemId, 'wishlist:checkExists') : undefined
-      return db.wishlistItemExists(validTmdbId, validMusicbrainzId, validMediaItemId)
+      const validSeasonNumber = seasonNumber !== undefined && seasonNumber !== null ? validateInput(z.number().int().min(0), seasonNumber, 'wishlist:checkExists') : undefined
+      return db.wishlistItemExists(validTmdbId, validMusicbrainzId, validMediaItemId, validSeasonNumber ?? null)
     } catch (error) {
       console.error('Error checking wishlist existence:', error)
       throw error

@@ -533,6 +533,24 @@ export class BetterSQLiteService {
       console.log('[BetterSQLite] exclusion_type CHECK migration error:', getErrorMessage(error))
     }
 
+    // Migration: Clean up previous_quality_tier values that contain quality level (e.g., "SD LOW" → "SD")
+    try {
+      const badRows = this.db.prepare(
+        "SELECT COUNT(*) as cnt FROM quality_scores WHERE previous_quality_tier LIKE '% LOW' OR previous_quality_tier LIKE '% MEDIUM' OR previous_quality_tier LIKE '% HIGH'"
+      ).get() as { cnt: number }
+      if (badRows.cnt > 0) {
+        this.db.exec(`
+          UPDATE quality_scores SET previous_quality_tier = TRIM(
+            REPLACE(REPLACE(REPLACE(previous_quality_tier, ' LOW', ''), ' MEDIUM', ''), ' HIGH', '')
+          )
+          WHERE previous_quality_tier LIKE '% LOW' OR previous_quality_tier LIKE '% MEDIUM' OR previous_quality_tier LIKE '% HIGH'
+        `)
+        console.log(`[BetterSQLite] Migration: Cleaned ${badRows.cnt} previous_quality_tier values`)
+      }
+    } catch (error: unknown) {
+      console.log('[BetterSQLite] previous_quality_tier cleanup note:', getErrorMessage(error))
+    }
+
     // Create indexes for performance
     try {
       this.db.exec('CREATE INDEX IF NOT EXISTS idx_media_items_tmdb_id ON media_items(tmdb_id) WHERE tmdb_id IS NOT NULL')
@@ -2688,7 +2706,7 @@ export class BetterSQLiteService {
         const newLevel = levelRank[score.tier_quality] ?? 0
         if (newLevel > oldLevel) {
           // Level improved (e.g., LOW → HIGH)
-          prevTier = `${existing.quality_tier} ${existing.tier_quality}`
+          prevTier = existing.quality_tier
           upgradedAt = new Date().toISOString()
         } else if (newLevel < oldLevel) {
           // Level regressed (e.g., HIGH → MEDIUM due to threshold change) — clear stale upgrade
@@ -5265,7 +5283,7 @@ WHERE m.type = 'episode' AND m.series_title = ?`
     if (!this.db) throw new Error('Database not initialized')
 
     // Skip if already exists (same logic as addWishlistItemsBulk)
-    if (item.tmdb_id && this.wishlistItemExists(item.tmdb_id)) return -1
+    if (item.tmdb_id && this.wishlistItemExists(item.tmdb_id, undefined, undefined, item.season_number)) return -1
     if (item.musicbrainz_id && this.wishlistItemExists(undefined, item.musicbrainz_id)) return -1
     if (item.media_item_id && this.wishlistItemExists(undefined, undefined, item.media_item_id)) return -1
 
@@ -5339,7 +5357,7 @@ WHERE m.type = 'episode' AND m.series_title = ?`
     const insertMany = this.db.transaction((items: Partial<WishlistItem>[]) => {
       for (const item of items) {
         // If already exists, update poster if missing then skip insert
-        if (item.tmdb_id && this.wishlistItemExists(item.tmdb_id)) {
+        if (item.tmdb_id && this.wishlistItemExists(item.tmdb_id, undefined, undefined, item.season_number)) {
           if (item.poster_url) updatePosterStmt.run(item.poster_url, item.tmdb_id)
           continue
         }
@@ -5505,7 +5523,7 @@ WHERE m.type = 'episode' AND m.series_title = ?`
   /**
    * Check if wishlist item exists
    */
-  wishlistItemExists(tmdbId?: string, musicbrainzId?: string, mediaItemId?: number): boolean {
+  wishlistItemExists(tmdbId?: string, musicbrainzId?: string, mediaItemId?: number, seasonNumber?: number | null): boolean {
     if (!this.db) throw new Error('Database not initialized')
 
     if (mediaItemId) {
@@ -5513,7 +5531,13 @@ WHERE m.type = 'episode' AND m.series_title = ?`
       return !!stmt.get(mediaItemId)
     }
     if (tmdbId) {
-      const stmt = this.db.prepare('SELECT 1 FROM wishlist_items WHERE tmdb_id = ?')
+      // For TV seasons/episodes, the same tmdb_id (show ID) is shared across seasons —
+      // include season_number in the check to allow multiple seasons on the wishlist
+      if (seasonNumber != null) {
+        const stmt = this.db.prepare('SELECT 1 FROM wishlist_items WHERE tmdb_id = ? AND season_number = ?')
+        return !!stmt.get(tmdbId, seasonNumber)
+      }
+      const stmt = this.db.prepare('SELECT 1 FROM wishlist_items WHERE tmdb_id = ? AND season_number IS NULL')
       return !!stmt.get(tmdbId)
     }
     if (musicbrainzId) {

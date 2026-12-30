@@ -664,16 +664,16 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
 
                   {/* Quality gauge — recalculates when an audio track is selected */}
                   {(sv?.quality_tier ?? media.quality_tier) && (() => {
-                    const baseScore = sv?.tier_score ?? media.tier_score ?? 0
                     const videoScore = sv?.bitrate_tier_score ?? media.bitrate_tier_score ?? 0
                     const tier = sv?.quality_tier ?? media.quality_tier ?? 'SD'
 
-                    // If an audio track is selected, recalculate overall score with that track
-                    let score = baseScore
-                    if (selectedAudioIdx !== null && svAudioTracks[selectedAudioIdx]) {
-                      const trackScore = getTrackAudioTierScore(svAudioTracks[selectedAudioIdx], tier)
-                      score = Math.round(videoScore * videoWeight + trackScore * (1 - videoWeight))
-                    }
+                    // Live-calculate audio score from tracks when available
+                    const liveAudioScore = selectedAudioIdx !== null && svAudioTracks[selectedAudioIdx]
+                      ? getTrackAudioTierScore(svAudioTracks[selectedAudioIdx], tier)
+                      : svAudioTracks.length > 0
+                        ? Math.max(...svAudioTracks.filter(t => !isCommentary(t)).map(t => getTrackAudioTierScore(t, tier)), 0)
+                        : (sv?.audio_tier_score ?? media.audio_tier_score ?? 0)
+                    const score = Math.round(videoScore * videoWeight + liveAudioScore * (1 - videoWeight))
                     const radius = 58
                     const stroke = 6
                     const cx = 68
@@ -795,14 +795,14 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
 
                 {/* Score ring */}
                 {(sv?.quality_tier ?? media.quality_tier) && (() => {
-                  const score = sv?.tier_score ?? media.tier_score ?? 0
                   const videoScoreVal = sv?.bitrate_tier_score ?? media.bitrate_tier_score ?? 0
                   const tier = sv?.quality_tier ?? media.quality_tier ?? 'SD'
-                  let displayScore = score
-                  if (selectedAudioIdx !== null && svAudioTracks[selectedAudioIdx]) {
-                    const trackScore = getTrackAudioTierScore(svAudioTracks[selectedAudioIdx], tier)
-                    displayScore = Math.round(videoScoreVal * videoWeight + trackScore * (1 - videoWeight))
-                  }
+                  const liveAudio = selectedAudioIdx !== null && svAudioTracks[selectedAudioIdx]
+                    ? getTrackAudioTierScore(svAudioTracks[selectedAudioIdx], tier)
+                    : svAudioTracks.length > 0
+                      ? Math.max(...svAudioTracks.filter(t => !isCommentary(t)).map(t => getTrackAudioTierScore(t, tier)), 0)
+                      : (sv?.audio_tier_score ?? media.audio_tier_score ?? 0)
+                  const displayScore = Math.round(videoScoreVal * videoWeight + liveAudio * (1 - videoWeight))
                   const scoreColor = getScoreColor(displayScore)
                   const r = 34, sw = 4
                   const circ = 2 * Math.PI * r
@@ -989,11 +989,14 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
             {/* Audio */}
             <div>
               {(() => {
-                const baseAudioScore = Math.min(sv?.audio_tier_score ?? media.audio_tier_score ?? 0, 100)
                 const tier = sv?.quality_tier ?? media.quality_tier ?? 'SD'
+                // Live-calculate audio score from best non-commentary track when available,
+                // so the header always matches the per-track scores shown below
                 const audioScore = selectedAudioIdx !== null && svAudioTracks[selectedAudioIdx]
                   ? getTrackAudioTierScore(svAudioTracks[selectedAudioIdx], tier)
-                  : baseAudioScore
+                  : svAudioTracks.length > 0
+                    ? Math.max(...svAudioTracks.filter(t => !isCommentary(t)).map(t => getTrackAudioTierScore(t, tier)), 0)
+                    : Math.min(sv?.audio_tier_score ?? media.audio_tier_score ?? 0, 100)
                 return (
                   <div className="flex items-center gap-2 mb-2">
                     <h3 className="text-caption font-semibold text-muted-foreground">

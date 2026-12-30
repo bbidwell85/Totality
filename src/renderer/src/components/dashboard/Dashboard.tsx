@@ -19,7 +19,7 @@ import {
 } from '../../utils/dismissEvents'
 import { applyCollectionFilters, applySeriesFilters, applyArtistFilters } from '../../utils/completenessFilters'
 import { AnimatedNumber } from '../ui/AnimatedNumber'
-import { UpgradeSankey } from './UpgradeSankey'
+import { UpgradeSankey } from './pipeline'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Input, Select } from '../ui/Input'
@@ -1404,27 +1404,30 @@ export function Dashboard({
   return (
     <div
       ref={containerRef}
-      className="fixed bottom-0 flex flex-col overflow-visible transition-[left,right] duration-300 ease-out pb-4"
+      className="fixed flex flex-col overflow-visible transition-[left,right] duration-300 ease-out"
       style={{
         top: isMobile ? 'max(env(safe-area-inset-top, 0px), 8px)' : '60px',
         left: isMobile ? '8px' : (sidebarCollapsed ? '96px' : '288px'),
-        right: isMobile ? '8px' : '0px'
+        right: isMobile ? '8px' : '16px',
+        bottom: isMobile ? '80px' : '16px'
       }}>
       {/* Expanded pipeline — full overlay */}
       {sankeyExpanded && (
-        <div className="absolute inset-0 z-20 p-4 overflow-y-auto">
+        <div className="absolute inset-0 z-20 overflow-y-auto">
           <div className="bg-card rounded-2xl shadow-xl p-4 relative min-h-full">
-            <div className="flex items-center gap-2 mb-2">
-              <BarChart3 className="w-4 h-4 text-muted-foreground" />
-              <span className="text-caption text-muted-foreground font-medium">Pipeline</span>
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-muted-foreground" />
+                <span className="text-caption text-muted-foreground font-medium">Progress</span>
+              </div>
+              <button
+                onClick={() => setSankeyExpanded(false)}
+                className="flex items-center gap-1.5 text-caption text-muted-foreground hover:text-foreground transition-colors z-10"
+              >
+                <span>Close</span>
+                <Minimize2 className="w-3.5 h-3.5" />
+              </button>
             </div>
-            <button
-              onClick={() => setSankeyExpanded(false)}
-              className="absolute top-3 right-3 p-1 text-muted-foreground hover:text-foreground transition-colors z-10"
-              title="Collapse"
-            >
-              <Minimize2 className="w-4 h-4" />
-            </button>
             <UpgradeSankey
               sourceId={activeSourceId || undefined}
               expanded
@@ -1464,22 +1467,24 @@ export function Dashboard({
 
       {/* ══════════════ BENTO CARDS ══════════════ */}
       {!hasNothing && (
-        <div className="shrink-0 p-4 pb-2 space-y-4">
-          {/* Row 1: Pipeline (2/3) + Library & Storage (1/3) */}
-          <div className={`grid ${isTablet ? 'grid-cols-1' : 'grid-cols-[2fr_1fr]'} gap-4`}>
+        <div className="shrink-0 space-y-4">
+          {/* Row 1: Pipeline + Library & Storage */}
+          <div className={`grid ${isTablet ? 'grid-cols-1' : 'grid-cols-2'} gap-4`}>
             {/* Pipeline */}
-            <div className="bg-card rounded-2xl shadow-xl p-4 relative">
-              <div className="flex items-center gap-2 mb-2">
-                <BarChart3 className="w-4 h-4 text-muted-foreground" />
-                <span className="text-caption text-muted-foreground font-medium">Pipeline</span>
+            <div className="bg-card rounded-2xl shadow-xl p-4">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-muted-foreground" />
+                  <span className="text-caption text-muted-foreground font-medium">Progress</span>
+                </div>
+                <button
+                  onClick={() => setSankeyExpanded(true)}
+                  className="flex items-center gap-1.5 text-caption text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <span>View details</span>
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <button
-                onClick={() => setSankeyExpanded(true)}
-                className="absolute top-3 right-3 p-1 text-muted-foreground hover:text-foreground transition-colors"
-                title="Expand"
-              >
-                <Maximize2 className="w-4 h-4" />
-              </button>
               <UpgradeSankey
                 sourceId={activeSourceId || undefined}
               />
@@ -1595,14 +1600,14 @@ export function Dashboard({
       {/* ══════════════ FULL LISTS ══════════════ */}
       {/* Two-column layout — Upgrades | Completeness */}
       {!hasNothing && (
-        <div className="flex-1 flex gap-4 px-4 pt-2 min-h-0">
+        <div className="flex-1 flex gap-4 pt-4 min-h-0">
           {/* Left: Upgrades Column */}
           <div className="flex-1 min-w-0 flex flex-col bg-card rounded-2xl shadow-xl overflow-hidden">
             <div className="shrink-0 p-4 border-b border-border/30">
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
                   <CircleFadingArrowUp className="w-4 h-4 text-muted-foreground" />
-                  <h2 className="text-label font-semibold text-foreground">Upgrades</h2>
+                  <h2 className="text-caption text-muted-foreground font-medium">Upgrades</h2>
                   {duplicateCount > 0 && (
                     <span title={`${duplicateCount} duplicate ${duplicateCount === 1 ? 'movie' : 'movies'} across sources`}>
                       <Badge variant="warning">
@@ -1795,7 +1800,7 @@ export function Dashboard({
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
                       <ListChecks className="w-4 h-4 text-muted-foreground" />
-                      <h2 className="text-label font-semibold text-foreground">Completeness</h2>
+                      <h2 className="text-caption text-muted-foreground font-medium">Completeness</h2>
                     </div>
                     <div className="flex items-center gap-2">
                       {sortDropdown}
