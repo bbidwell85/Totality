@@ -15,8 +15,20 @@ interface QualityTrendChartProps {
 const VIDEO_TIERS = ['SD', '720p', '1080p', '4K']
 const MUSIC_TIERS = ['LOW', 'MEDIUM', 'HIGH_LOSSY', 'LOSSLESS', 'HI_RES']
 
-// Opacity from bottom (dimmest) to top (brightest)
-const TIER_OPACITIES = [0.15, 0.3, 0.55, 0.8, 0.95]
+// Distinct colors per tier (bottom to top)
+const VIDEO_COLORS = [
+  'hsl(220 15% 50%)',    // SD
+  'hsl(220 15% 60%)',    // 720p
+  'hsl(220 15% 70%)',    // 1080p
+  'hsl(220 15% 80%)',    // 4K
+]
+const MUSIC_COLORS = [
+  'hsl(0 70% 55%)',      // LOW — red
+  'hsl(35 90% 55%)',     // MEDIUM — amber
+  'hsl(180 50% 50%)',    // HIGH_LOSSY — teal
+  'hsl(210 70% 55%)',    // LOSSLESS — blue
+  'hsl(145 60% 45%)',    // HI_RES — green
+]
 
 const CHART_W = 300
 const CHART_H = 60
@@ -71,6 +83,7 @@ export default function QualityTrendChart({ snapshots, type }: QualityTrendChart
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
 
   const tiers = type === 'video' ? VIDEO_TIERS : MUSIC_TIERS
+  const tierColors = type === 'video' ? VIDEO_COLORS : MUSIC_COLORS
 
   const { paths, dateLabels, hoverData } = useMemo(() => {
     if (snapshots.length < 2) return { paths: [], dateLabels: [], hoverData: [] }
@@ -177,7 +190,8 @@ export default function QualityTrendChart({ snapshots, type }: QualityTrendChart
             <path
               key={i}
               d={d}
-              fill={`hsl(var(--primary) / ${TIER_OPACITIES[i] ?? 0.5})`}
+              fill={tierColors[i] ?? 'hsl(var(--muted))'}
+              opacity={0.7}
             />
           ))}
         </g>
@@ -211,6 +225,16 @@ export default function QualityTrendChart({ snapshots, type }: QualityTrendChart
         ))}
       </svg>
 
+      {/* Legend */}
+      <div className="flex items-center gap-3 mt-1 justify-end">
+        {tiers.map((t, i) => (
+          <div key={t} className="flex items-center gap-1">
+            <div className="w-2 h-2 rounded-full" style={{ backgroundColor: tierColors[i], opacity: 0.7 }} />
+            <span className="text-micro text-muted-foreground">{t}</span>
+          </div>
+        ))}
+      </div>
+
       {/* Tooltip */}
       {hoveredData && (
         <div
@@ -221,12 +245,16 @@ export default function QualityTrendChart({ snapshots, type }: QualityTrendChart
           }}
         >
           <div className="text-micro text-muted-foreground mb-0.5">{hoveredData.date}</div>
-          {hoveredData.tiers.map(t => (
-            <div key={t.name} className="text-micro flex justify-between gap-3">
-              <span className="text-muted-foreground">{t.name}</span>
-              <span className="font-medium">{t.count}</span>
-            </div>
-          ))}
+          {hoveredData.tiers.map(t => {
+            const colorIdx = tiers.indexOf(t.name)
+            return (
+              <div key={t.name} className="text-micro flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: tierColors[colorIdx], opacity: 0.7 }} />
+                <span className="text-muted-foreground">{t.name}</span>
+                <span className="font-medium ml-auto">{t.count}</span>
+              </div>
+            )
+          })}
         </div>
       )}
     </div>

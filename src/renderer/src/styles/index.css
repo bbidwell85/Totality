@@ -18,6 +18,15 @@
   font-display: swap;
 }
 
+/* Frameless window: interactive elements inside drag regions must be non-draggable */
+#top-bar button,
+#top-bar input,
+#top-bar select,
+#top-bar a,
+#top-bar [role="button"] {
+  -webkit-app-region: no-drag;
+}
+
 @theme {
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));

@@ -1,8 +1,8 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { RefreshCw, Pencil, EyeOff, X, Copy, Check, ChevronDown, Star } from 'lucide-react'
+import { RefreshCw, Pencil, EyeOff, X, Copy, Check, ChevronDown, Star, CircleFadingArrowUp } from 'lucide-react'
 import { SETTING_KEYS } from '../../../../shared/settingKeys'
-import { getQualityLevelColors } from '../../utils/qualityColors'
+import { getQualityLevelColors, getScoreColor } from '../../utils/qualityColors'
 import { useTheme } from '../../contexts/ThemeContext'
 import { formatBitrate } from './mediaUtils'
 // DropdownMenu no longer used — desktop actions now use round icon buttons like mobile
@@ -153,6 +153,8 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [thresholds, setThresholds] = useState<Record<string, QualityThresholds>>(DEFAULT_THRESHOLDS)
+  const [videoWeight, setVideoWeight] = useState(0.7)
+  const [selectedAudioIdx, setSelectedAudioIdx] = useState<number | null>(null)
   const [isRescanning, setIsRescanning] = useState(false)
   const [copied, setCopied] = useState(false)
   const [backdropUrl, setBackdropUrl] = useState<string | null>(null)
@@ -245,7 +247,8 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
       }
       setThresholds(loadedThresholds)
 
-      await window.electronAPI.getSetting(SETTING_KEYS.quality_video_weight)
+      const weightVal = await window.electronAPI.getSetting(SETTING_KEYS.quality_video_weight)
+      if (weightVal) setVideoWeight(Math.max(0, Math.min(100, parseFloat(weightVal))) / 100)
 
       const item = await window.electronAPI.getMediaItemById(mediaId) as MediaWithQuality | null
       if (!item) {
@@ -458,6 +461,25 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
     return track.title.toLowerCase().includes('commentary')
   }
 
+  const isLosslessCodec = (codec: string): boolean => {
+    const c = codec.toLowerCase()
+    return ['flac', 'alac', 'pcm', 'truehd', 'dts-hd ma', 'dts-hd', 'mlp'].some(l => c.includes(l))
+  }
+
+  const getTrackAudioTierScore = (track: AudioTrack, tier: string): number => {
+    if (track.hasObjectAudio) return 100
+    if (isLosslessCodec(track.codec)) return 100
+    if (track.bitrate <= 0) return 0
+    const channels = Math.max(track.channels || 2, 1)
+    const effectiveBitrate = track.bitrate * (6 / channels)
+    const t = thresholds[tier] || DEFAULT_THRESHOLDS['SD']
+    const { medium, high } = t.audio
+    if (medium <= 0) return effectiveBitrate > 0 ? 50 : 0
+    if (effectiveBitrate >= high) return 100
+    if (effectiveBitrate < medium) return Math.round((effectiveBitrate / medium) * 50)
+    return 50 + Math.round(((effectiveBitrate - medium) / (high - medium)) * 49)
+  }
+
   if (loading) {
     return createPortal(
       <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-150">
@@ -495,7 +517,7 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
   return createPortal(
     <div
       className={`fixed inset-0 bg-black/70 flex justify-center z-50 transition-opacity duration-300 ${
-        isMobile ? 'items-end' : 'items-center p-6'
+        isMobile ? 'items-end' : 'items-center p-6 pt-[54px]'
       } ${isClosing ? 'opacity-0' : ''}`}
       role="dialog"
       aria-modal="true"
@@ -506,7 +528,7 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
         className={`bg-card overflow-hidden flex flex-col shadow-2xl relative ${
           isMobile
             ? `w-full max-h-[90vh] rounded-t-[2rem] border border-border border-b-0 ${isClosing ? 'animate-slide-down' : 'animate-slide-up'}`
-            : 'rounded-xl w-full max-w-4xl max-h-[calc(100vh-48px)] border border-border'
+            : 'rounded-xl w-full max-w-3xl max-h-[calc(100vh-48px)] border border-border'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -535,153 +557,155 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
         {!isMobile && (
           <button
             onClick={onClose}
-            className="absolute top-3 right-3 z-20 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-black/40 backdrop-blur-sm text-white/80 hover:bg-black/60 hover:text-white transition-colors"
+            className="absolute top-1.5 right-1.5 z-20 w-7 h-7 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
             aria-label="Close"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         )}
 
         {/* Scrollable Content — unified layout, no header/body split */}
         <div
-          className={`flex-1 overflow-y-auto relative ${isMobile ? '' : 'px-5 pt-5 pb-4'} space-y-6`}
+          className={`flex-1 overflow-y-auto relative ${isMobile ? '' : 'px-5 pt-4 pb-3'} space-y-4`}
           style={isMobile ? { overscrollBehavior: 'none', WebkitOverflowScrolling: 'auto' } : undefined}
-          onScroll={(e) => {
-            if (!isMobile) {
-              // Desktop: subtle parallax on blur wash
-              const wash = e.currentTarget.parentElement?.querySelector('[data-desktop-wash]') as HTMLElement
-              if (wash) wash.style.transform = `translateY(${e.currentTarget.scrollTop * 0.1}px)`
-              return
-            }
-            const scrollTop = e.currentTarget.scrollTop
-            const heroImg = e.currentTarget.querySelector('[data-hero-img]') as HTMLElement
-            if (heroImg) heroImg.style.transform = `translateY(${scrollTop * 0.3}px)`
-            const fadeEl = e.currentTarget.querySelector('[data-fade-content]') as HTMLElement
-            if (fadeEl) fadeEl.style.opacity = `${Math.max(0, 1 - scrollTop / 150)}`
-            // Show/hide blur scrim behind sticky header + dissolve title format
-            const scrim = e.currentTarget.querySelector('[data-sticky-scrim]') as HTMLElement
-            const heroH = e.currentTarget.querySelector('[data-hero-wrap]')?.clientHeight || 0
-            const isStuck = scrollTop > Math.max(0, heroH - 60)
-            if (scrim) {
-              const progress = Math.min(1, Math.max(0, (scrollTop - (heroH - 120)) / 80))
-              scrim.style.opacity = `${progress}`
-            }
-            // Scroll-driven title transition — interpolate through transition zone
-            const transitionStart = Math.max(0, heroH - 120)
-            const transitionEnd = Math.max(0, heroH - 40)
-            const t = transitionEnd > transitionStart
-              ? Math.min(1, Math.max(0, (scrollTop - transitionStart) / (transitionEnd - transitionStart)))
-              : (isStuck ? 1 : 0)
-            // Ease out cubic for smooth deceleration into final position
-            const eased = 1 - Math.pow(1 - t, 3)
-
-            // Episodes: dissolve crossfade + height collapse driven by scroll
-            const titleFull = e.currentTarget.querySelector('[data-title-full]') as HTMLElement
-            const titleCompact = e.currentTarget.querySelector('[data-title-compact]') as HTMLElement
-            if (titleFull && titleCompact) {
-              titleFull.style.opacity = `${1 - eased}`
-              titleFull.style.pointerEvents = eased > 0.5 ? 'none' : ''
-              titleCompact.style.opacity = `${eased}`
-              titleCompact.style.pointerEvents = eased > 0.5 ? '' : 'none'
-              // Collapse full title height so actions move up to match movie layout
-              const compactH = titleCompact.scrollHeight
-              const fullH = titleFull.scrollHeight
-              titleFull.style.maxHeight = `${fullH - eased * (fullH - compactH)}px`
-              titleFull.style.overflow = 'hidden'
-            }
-            // Non-episodes: font-size interpolation driven by scroll
-            const titleScale = e.currentTarget.querySelector('[data-title-scale] h2') as HTMLElement
-            if (titleScale) {
-              titleScale.style.fontSize = `${24 - eased * 7}px`
-            }
-          }}
+          onScroll={!isMobile ? (e) => {
+            const wash = e.currentTarget.parentElement?.querySelector('[data-desktop-wash]') as HTMLElement
+            if (wash) wash.style.transform = `translateY(${e.currentTarget.scrollTop * 0.1}px)`
+          } : undefined}
         >
-          {/* Desktop header — artwork + title + stats inside scroll */}
+          {/* Desktop header — poster left, title+gauge+summary right */}
           {!isMobile && (
-            <div className="flex gap-5 pr-12 relative z-[1]">
-              {/* Poster / Episode thumb */}
+            <div className={`flex gap-4 relative z-[1] ${media.type === 'episode' ? '' : 'h-48'}`}>
+              {/* Poster / Episode thumb — fixed size */}
               {(() => {
                 const thumbSrc = media.type === 'episode'
                   ? (media.episode_thumb_url || backdropUrl || media.poster_url)
                   : media.poster_url
+                const needsUpgrade = media.tier_quality === 'LOW'
                 return thumbSrc ? (
-                  <div className={`shrink-0 rounded-lg overflow-hidden shadow-lg shadow-black/30 ${media.type === 'episode' ? 'w-48 aspect-video' : 'w-36 aspect-[2/3]'}`}>
+                  <div className={`shrink-0 rounded-lg overflow-hidden shadow-lg shadow-black/30 relative ${media.type === 'episode' ? 'w-44 aspect-video' : 'w-32 h-48'}`}>
                     <img src={thumbSrc} alt={displayTitle} className="w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />
+                    {needsUpgrade && (
+                      <div className="absolute bottom-0 left-0 z-10 bg-destructive text-white text-caption font-semibold px-1.5 py-0.5 rounded-tr-lg flex items-center gap-1">
+                        <CircleFadingArrowUp className="w-3 h-3" />
+                        Upgrade
+                      </div>
+                    )}
                   </div>
                 ) : null
               })()}
-              <div className="flex-1 min-w-0">
-                <h2 className="text-h3 font-semibold leading-tight tracking-tight">{displayTitle}</h2>
-                {media.type === 'episode' && (
-                  <p className="text-label text-muted-foreground mt-1 font-medium">S{media.season_number}E{media.episode_number} · {media.title}</p>
-                )}
-                {(sv?.edition || (versions.length === 1 && versions[0]?.edition)) && (
-                  <p className="text-label text-muted-foreground font-medium">{sv?.edition || versions[0]?.edition}</p>
-                )}
-                <div className="flex flex-wrap items-center gap-2 text-label text-muted-foreground mt-2">
-                  {media.year && <span>{media.year}</span>}
-                  {(sv?.duration ?? media.duration) > 0 && <><span className="mx-0.5">·</span><span>{formatDuration(sv?.duration ?? media.duration)}</span></>}
-                  {(sv?.file_size ?? media.file_size) > 0 && <><span className="mx-0.5">·</span><span>{formatFileSize(sv?.file_size ?? media.file_size)}</span></>}
-                  {(sv?.container ?? media.container) && <><span className="mx-0.5">·</span><span>{(sv?.container ?? media.container)?.toUpperCase()}</span></>}
-                  {media.tmdb_rating != null && media.tmdb_rating > 0 && (
-                    <><span className="mx-0.5">·</span><span title="TMDB Rating">★ {media.tmdb_rating.toFixed(1)}</span></>
-                  )}
-                  {(media.play_count ?? 0) > 0 && (
-                    <><span className="mx-0.5">·</span><span>{media.play_count === 1 ? 'Watched once' : `Watched ${media.play_count}×`}</span></>
-                  )}
-                  {media.last_watched_at && (
-                    <><span className="mx-0.5">·</span><span title={new Date(media.last_watched_at).toLocaleString()}>Last watched {new Date(media.last_watched_at).toLocaleDateString()}</span></>
-                  )}
+              <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+                {/* Top: title + stats + actions | gauge */}
+                <div className="flex gap-4 flex-1 min-h-0">
+                  <div className="flex-1 min-w-0 flex flex-col min-h-0">
+                    <h2 className="text-h3 font-semibold leading-tight tracking-tight">{displayTitle}</h2>
+                    {media.type === 'episode' && (
+                      <p className="text-label text-muted-foreground mt-1 font-medium">S{media.season_number}E{media.episode_number} · {media.title}</p>
+                    )}
+                    {(sv?.edition || (versions.length === 1 && versions[0]?.edition)) && (
+                      <p className="text-label text-muted-foreground font-medium">{sv?.edition || versions[0]?.edition}</p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2 text-label text-muted-foreground mt-2">
+                      {(sv?.quality_tier ?? media.quality_tier) && <span>{sv?.quality_tier ?? media.quality_tier}</span>}
+                      {media.year && <>{(sv?.quality_tier ?? media.quality_tier) && <span className="mx-0.5">·</span>}<span>{media.year}</span></>}
+                      {(sv?.duration ?? media.duration) > 0 && <><span className="mx-0.5">·</span><span>{formatDuration(sv?.duration ?? media.duration)}</span></>}
+                      {(sv?.file_size ?? media.file_size) > 0 && <><span className="mx-0.5">·</span><span>{formatFileSize(sv?.file_size ?? media.file_size)}</span></>}
+                      {(sv?.container ?? media.container) && <><span className="mx-0.5">·</span><span>{(sv?.container ?? media.container)?.toUpperCase()}</span></>}
+                      {media.tmdb_rating != null && media.tmdb_rating > 0 && (
+                        <><span className="mx-0.5">·</span><span title="TMDB Rating">★ {media.tmdb_rating.toFixed(1)}</span></>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 mt-2">
+                      {media.tier_quality && media.tier_quality !== 'HIGH' && (
+                        <AddToWishlistButton
+                          mediaType={media.type as WishlistMediaType}
+                          title={media.title}
+                          year={media.year}
+                          tmdbId={media.tmdb_id}
+                          imdbId={media.imdb_id}
+                          seriesTitle={media.series_title}
+                          seasonNumber={media.season_number}
+                          episodeNumber={media.episode_number}
+                          posterUrl={media.poster_url}
+                          reason="upgrade"
+                          mediaItemId={media.id}
+                          currentQualityTier={media.quality_tier}
+                          currentQualityLevel={media.tier_quality}
+                          currentResolution={media.resolution}
+                          currentVideoCodec={media.video_codec}
+                          currentAudioCodec={media.audio_codec}
+                        />
+                      )}
+                      {onRescan && media.file_path && (
+                        <button onClick={handleRescan} disabled={isRescanning} className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors" title="Rescan file">
+                          <RefreshCw className={`w-5 h-5 ${isRescanning ? 'animate-spin' : ''}`} />
+                        </button>
+                      )}
+                      {onFixMatch && media.type === 'movie' && (
+                        <button onClick={handleFixMatch} className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors" title="Fix match">
+                          <Pencil className="w-5 h-5" />
+                        </button>
+                      )}
+                      {onDismissUpgrade && media.tier_quality !== 'HIGH' && (
+                        <button onClick={() => { if (window.confirm(`Remove "${displayTitle}" from upgrade recommendations?`)) handleDismissUpgrade() }} className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors" title="Dismiss upgrade">
+                          <EyeOff className="w-5 h-5" />
+                        </button>
+                      )}
+                      <button onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(displayTitle); setCopied(true); setTimeout(() => setCopied(false), 1500) }} className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors" title="Copy title">
+                        {copied ? <Check className="w-5 h-5 text-foreground" /> : <Copy className="w-5 h-5" />}
+                      </button>
+                    </div>
+                    {media.summary && (
+                      <div className="mt-2 flex-1 min-h-0 overflow-y-auto">
+                        <p className="text-caption text-muted-foreground leading-relaxed">{media.summary}</p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Quality gauge — recalculates when an audio track is selected */}
+                  {(sv?.quality_tier ?? media.quality_tier) && (() => {
+                    const baseScore = sv?.tier_score ?? media.tier_score ?? 0
+                    const videoScore = sv?.bitrate_tier_score ?? media.bitrate_tier_score ?? 0
+                    const tier = sv?.quality_tier ?? media.quality_tier ?? 'SD'
+
+                    // If an audio track is selected, recalculate overall score with that track
+                    let score = baseScore
+                    if (selectedAudioIdx !== null && svAudioTracks[selectedAudioIdx]) {
+                      const trackScore = getTrackAudioTierScore(svAudioTracks[selectedAudioIdx], tier)
+                      score = Math.round(videoScore * videoWeight + trackScore * (1 - videoWeight))
+                    }
+                    const radius = 58
+                    const stroke = 6
+                    const cx = 68
+                    const cy = 66
+                    const circumference = Math.PI * radius
+                    const scoreOffset = circumference - (circumference * score / 100)
+                    const scoreColor = getScoreColor(score)
+                    return (
+                      <div className="shrink-0 flex flex-col items-center">
+                        <div className="relative" style={{ width: 140, height: 84 }}>
+                          <svg viewBox="0 0 136 84" className="w-full h-full">
+                            <path d={`M ${cx - radius} ${cy} A ${radius} ${radius} 0 0 1 ${cx + radius} ${cy}`} fill="none" stroke="hsl(var(--muted) / 0.4)" strokeWidth={stroke} strokeLinecap="round" />
+                            <path d={`M ${cx - radius} ${cy} A ${radius} ${radius} 0 0 1 ${cx + radius} ${cy}`} fill="none" stroke={scoreColor} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${circumference}`} strokeDashoffset={scoreOffset} className="transition-[stroke-dashoffset] duration-700 ease-out" />
+                          </svg>
+                          <div className="absolute left-0 right-0 flex items-end justify-center" style={{ bottom: `${84 - 66}px` }}>
+                            <span className="font-semibold tabular-nums leading-none" style={{ fontSize: '36px' }}>{score}</span>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })()}
                 </div>
-                <div className="flex items-center gap-2 mt-3">
-                  {media.tier_quality && media.tier_quality !== 'HIGH' && (
-                    <AddToWishlistButton
-                      mediaType={media.type as WishlistMediaType}
-                      title={media.title}
-                      year={media.year}
-                      tmdbId={media.tmdb_id}
-                      imdbId={media.imdb_id}
-                      seriesTitle={media.series_title}
-                      seasonNumber={media.season_number}
-                      episodeNumber={media.episode_number}
-                      posterUrl={media.poster_url}
-                      reason="upgrade"
-                      mediaItemId={media.id}
-                      currentQualityTier={media.quality_tier}
-                      currentQualityLevel={media.tier_quality}
-                      currentResolution={media.resolution}
-                      currentVideoCodec={media.video_codec}
-                      currentAudioCodec={media.audio_codec}
-                    />
-                  )}
-                  {onRescan && media.file_path && (
-                    <button onClick={handleRescan} disabled={isRescanning} className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors" title="Rescan file">
-                      <RefreshCw className={`w-5 h-5 ${isRescanning ? 'animate-spin' : ''}`} />
-                    </button>
-                  )}
-                  {onFixMatch && media.type === 'movie' && (
-                    <button onClick={handleFixMatch} className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors" title="Fix match">
-                      <Pencil className="w-5 h-5" />
-                    </button>
-                  )}
-                  {onDismissUpgrade && media.tier_quality !== 'HIGH' && (
-                    <button onClick={() => { if (window.confirm(`Remove "${displayTitle}" from upgrade recommendations?`)) handleDismissUpgrade() }} className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors" title="Dismiss upgrade">
-                      <EyeOff className="w-5 h-5" />
-                    </button>
-                  )}
-                  <button onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(displayTitle); setCopied(true); setTimeout(() => setCopied(false), 1500) }} className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors" title="Copy title">
-                    {copied ? <Check className="w-5 h-5 text-foreground" /> : <Copy className="w-5 h-5" />}
-                  </button>
-                </div>
+
               </div>
             </div>
           )}
 
-          {/* Mobile header — restructured for sticky collapsing behavior */}
+          {/* Mobile header — static, scrolls with content */}
           {isMobile && (
             <>
               {/* Hero artwork */}
-              <div data-hero-wrap className="rounded-t-[2rem] overflow-hidden">
+              <div className="rounded-t-[2rem] overflow-hidden">
                 <div className="relative overflow-hidden">
                   {(() => {
                     const heroSrc = media.type === 'episode'
@@ -690,137 +714,119 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
                     const isWide = !!(media.type === 'episode' ? (media.episode_thumb_url || backdropUrl) : backdropUrl)
                     return heroSrc ? (
                       <img
-                        data-hero-img
                         src={heroSrc}
                         alt=""
-                        className={`w-full object-cover will-change-transform ${isWide ? 'aspect-video' : 'aspect-[3/2]'}`}
+                        className={`w-full object-cover ${isWide ? 'aspect-video' : 'aspect-[3/2]'}`}
                         onError={(e) => { e.currentTarget.style.display = 'none' }}
                       />
                     ) : null
                   })()}
                   <div className="absolute inset-0 bg-gradient-to-t from-card via-card/60 to-black/20" />
+                  {media.tier_quality === 'LOW' && (
+                    <div className="absolute top-3 left-3 z-10 bg-destructive text-white text-caption font-semibold px-2 py-1 rounded-lg flex items-center gap-1 shadow-lg">
+                      <CircleFadingArrowUp className="w-3.5 h-3.5" />
+                      Upgrade
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Blur scrim — covers top of sheet behind sticky title/actions, fades in on scroll */}
-              <div
-                data-sticky-scrim
-                className="sticky top-0 z-[9] -mb-[140px] pointer-events-none"
-                style={{ opacity: 0, height: '140px' }}
-              >
-                <div
-                  className="w-full h-full backdrop-blur-md"
-                  style={{
-                    background: 'linear-gradient(to bottom, hsl(var(--card) / 0.5), hsl(var(--card) / 0.3), transparent)',
-                    maskImage: 'linear-gradient(to bottom, black 40%, transparent)',
-                    WebkitMaskImage: 'linear-gradient(to bottom, black 40%, transparent)',
-                  }}
-                />
-              </div>
-
-              {/* Sticky header — title + actions as one unit, overlaps hero via negative margin */}
-              <div
-                data-sticky-header
-                className="sticky top-[12px] z-10 -mt-14 px-4 pb-2 pr-16"
-              >
-                {media.type === 'episode' ? (
-                  <>
-                    {/* Episode full title — dissolves out via scroll */}
-                    <div data-title-full>
-                      <h2 className="font-semibold text-foreground leading-tight tracking-tight" style={{ fontSize: '24px' }}>{displayTitle}</h2>
-                      <p className="text-label text-foreground/80 mt-1 font-medium">S{media.season_number}E{media.episode_number} · {media.title}</p>
-                      {(sv?.edition || (versions.length === 1 && versions[0]?.edition)) && (
-                        <p className="text-label text-foreground/70 font-medium">{sv?.edition || versions[0]?.edition}</p>
-                      )}
-                    </div>
-                    {/* Episode compact title — dissolves in via scroll */}
-                    <div data-title-compact className="absolute top-0 left-0 right-16 px-4" style={{ opacity: 0, pointerEvents: 'none' }}>
-                      <h2 className="text-title font-semibold text-foreground leading-tight tracking-tight truncate">
-                        {displayTitle}
-                        <span className="text-muted-foreground font-medium"> · S{media.season_number}E{media.episode_number}</span>
-                      </h2>
-                    </div>
-                  </>
-                ) : (
-                  /* Non-episode: single title element, font-size scales smoothly */
-                  <div data-title-scale>
-                    <h2 className="font-semibold text-foreground leading-tight tracking-tight" style={{ fontSize: '24px' }}>{displayTitle}</h2>
-                    {(sv?.edition || (versions.length === 1 && versions[0]?.edition)) && (
-                      <p className="text-label text-foreground/70 font-medium">{sv?.edition || versions[0]?.edition}</p>
+              {/* Title + stats + actions + score ring */}
+              <div className="px-5 -mt-6 pb-2 relative z-10 flex gap-3">
+                <div className="flex-1 min-w-0">
+                  <h2 className="text-h3 font-semibold text-foreground leading-tight tracking-tight">{displayTitle}</h2>
+                  {media.type === 'episode' && (
+                    <p className="text-label text-foreground/80 mt-0.5 font-medium">S{media.season_number}E{media.episode_number} · {media.title}</p>
+                  )}
+                  {(sv?.edition || (versions.length === 1 && versions[0]?.edition)) && (
+                    <p className="text-label text-foreground/70 font-medium">{sv?.edition || versions[0]?.edition}</p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-1.5 text-label text-muted-foreground mt-2">
+                    {(sv?.quality_tier ?? media.quality_tier) && <span>{sv?.quality_tier ?? media.quality_tier}</span>}
+                    {media.year && <><span className="mx-0.5">·</span><span>{media.year}</span></>}
+                    {(sv?.duration ?? media.duration) > 0 && <><span className="mx-0.5">·</span><span>{formatDuration(sv?.duration ?? media.duration)}</span></>}
+                    {(sv?.file_size ?? media.file_size) > 0 && <><span className="mx-0.5">·</span><span>{formatFileSize(sv?.file_size ?? media.file_size)}</span></>}
+                    {media.tmdb_rating != null && media.tmdb_rating > 0 && (
+                      <><span className="mx-0.5">·</span><span>★ {media.tmdb_rating.toFixed(1)}</span></>
                     )}
                   </div>
-                )}
+                  <div className="flex items-center gap-2 mt-2">
+                    {media.tier_quality && media.tier_quality !== 'HIGH' && (
+                      <AddToWishlistButton
+                        compact
+                        mediaType={media.type as WishlistMediaType}
+                        title={media.title}
+                        year={media.year}
+                        tmdbId={media.tmdb_id}
+                        imdbId={media.imdb_id}
+                        seriesTitle={media.series_title}
+                        seasonNumber={media.season_number}
+                        episodeNumber={media.episode_number}
+                        posterUrl={media.poster_url}
+                        reason="upgrade"
+                        mediaItemId={media.id}
+                        currentQualityTier={media.quality_tier}
+                        currentQualityLevel={media.tier_quality}
+                        currentResolution={media.resolution}
+                        currentVideoCodec={media.video_codec}
+                        currentAudioCodec={media.audio_codec}
+                      />
+                    )}
+                    {onRescan && media.file_path && (
+                      <button onClick={handleRescan} disabled={isRescanning} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors" title="Rescan file">
+                        <RefreshCw className={`w-5 h-5 ${isRescanning ? 'animate-spin' : ''}`} />
+                      </button>
+                    )}
+                    {onFixMatch && media.type === 'movie' && (
+                      <button onClick={handleFixMatch} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors" title="Fix match">
+                        <Pencil className="w-5 h-5" />
+                      </button>
+                    )}
+                    {onDismissUpgrade && media.tier_quality !== 'HIGH' && (
+                      <button onClick={() => { if (window.confirm(`Remove "${displayTitle}" from upgrade recommendations?`)) handleDismissUpgrade() }} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors" title="Dismiss upgrade">
+                        <EyeOff className="w-5 h-5" />
+                      </button>
+                    )}
+                  </div>
+                  {media.summary && (
+                    <p className="text-label text-muted-foreground leading-relaxed line-clamp-3 mt-2">{media.summary}</p>
+                  )}
+                </div>
 
-                {/* Action buttons — below title, scroll as unit */}
-                <div className="flex items-center gap-3 mt-2">
-                  {media.tier_quality && media.tier_quality !== 'HIGH' && (
-                    <div className="rounded-full bg-white/10 hover:bg-white/20 transition-colors">
-                    <AddToWishlistButton
-                      compact
-                      mediaType={media.type as WishlistMediaType}
-                      title={media.title}
-                      year={media.year}
-                      tmdbId={media.tmdb_id}
-                      imdbId={media.imdb_id}
-                      seriesTitle={media.series_title}
-                      seasonNumber={media.season_number}
-                      episodeNumber={media.episode_number}
-                      posterUrl={media.poster_url}
-                      reason="upgrade"
-                      mediaItemId={media.id}
-                      currentQualityTier={media.quality_tier}
-                      currentQualityLevel={media.tier_quality}
-                      currentResolution={media.resolution}
-                      currentVideoCodec={media.video_codec}
-                      currentAudioCodec={media.audio_codec}
-                    />
+                {/* Score ring */}
+                {(sv?.quality_tier ?? media.quality_tier) && (() => {
+                  const score = sv?.tier_score ?? media.tier_score ?? 0
+                  const videoScoreVal = sv?.bitrate_tier_score ?? media.bitrate_tier_score ?? 0
+                  const tier = sv?.quality_tier ?? media.quality_tier ?? 'SD'
+                  let displayScore = score
+                  if (selectedAudioIdx !== null && svAudioTracks[selectedAudioIdx]) {
+                    const trackScore = getTrackAudioTierScore(svAudioTracks[selectedAudioIdx], tier)
+                    displayScore = Math.round(videoScoreVal * videoWeight + trackScore * (1 - videoWeight))
+                  }
+                  const scoreColor = getScoreColor(displayScore)
+                  const r = 34, sw = 4
+                  const circ = 2 * Math.PI * r
+                  const offset = circ - (circ * displayScore / 100)
+                  return (
+                    <div className="shrink-0 self-start relative" style={{ width: 80, height: 80 }}>
+                      <svg viewBox="0 0 80 80" className="w-full h-full -rotate-90">
+                        <circle cx="40" cy="40" r={r} fill="none" stroke="hsl(var(--muted) / 0.3)" strokeWidth={sw} />
+                        <circle cx="40" cy="40" r={r} fill="none" stroke={scoreColor} strokeWidth={sw} strokeLinecap="round" strokeDasharray={`${circ}`} strokeDashoffset={offset} className="transition-[stroke-dashoffset] duration-700 ease-out" />
+                      </svg>
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <span className="text-h3 font-semibold tabular-nums leading-none">{displayScore}</span>
+                      </div>
                     </div>
-                  )}
-                  {onRescan && media.file_path && (
-                    <button onClick={handleRescan} disabled={isRescanning} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-white/10 text-muted-foreground hover:bg-white/20 hover:text-foreground transition-colors" title="Rescan File">
-                      <RefreshCw className={`w-5 h-5 ${isRescanning ? 'animate-spin' : ''}`} />
-                    </button>
-                  )}
-                  {onFixMatch && media.type === 'movie' && (
-                    <button onClick={handleFixMatch} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-white/10 text-muted-foreground hover:bg-white/20 hover:text-foreground transition-colors" title="Fix Match">
-                      <Pencil className="w-5 h-5" />
-                    </button>
-                  )}
-                  {onDismissUpgrade && media.tier_quality !== 'HIGH' && (
-                    <button onClick={() => { if (window.confirm(`Remove "${displayTitle}" from upgrade recommendations?`)) handleDismissUpgrade() }} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-white/10 text-muted-foreground hover:bg-white/20 hover:text-foreground transition-colors" title="Dismiss Upgrade">
-                      <EyeOff className="w-5 h-5" />
-                    </button>
-                  )}
-                </div>
+                  )
+                })()}
               </div>
 
-              {/* Stats + summary — scroll away normally */}
-              <div data-fade-content className="px-4 pt-1 pb-3 will-change-[opacity]">
-                <div className="flex flex-wrap items-center gap-1.5 text-label text-muted-foreground">
-                  {media.year && <span>{media.year}</span>}
-                  {(sv?.duration ?? media.duration) > 0 && <><span className="mx-0.5">·</span><span>{formatDuration(sv?.duration ?? media.duration)}</span></>}
-                  {(sv?.file_size ?? media.file_size) > 0 && <><span className="mx-0.5">·</span><span>{formatFileSize(sv?.file_size ?? media.file_size)}</span></>}
-                  {media.tmdb_rating != null && media.tmdb_rating > 0 && (
-                    <><span className="mx-0.5">·</span><span>★ {media.tmdb_rating.toFixed(1)}</span></>
-                  )}
-                  {(media.play_count ?? 0) > 0 && (
-                    <><span className="mx-0.5">·</span><span>{media.play_count === 1 ? 'Watched once' : `Watched ${media.play_count}×`}</span></>
-                  )}
-                </div>
-                {media.summary && (
-                  <p className="mt-3 text-label text-muted-foreground leading-relaxed line-clamp-3">{media.summary}</p>
-                )}
-              </div>
             </>
           )}
 
           {/* Detail content (padding only needed here for mobile since header has its own) */}
-          <div className={isMobile ? 'p-3 space-y-6' : 'space-y-6'}>
+          <div className={isMobile ? 'px-5 pb-5 space-y-4' : 'space-y-4'}>
 
-          {/* Summary — below header, in scrollable area */}
-          {!isMobile && media.summary && (
-            <p className="text-label text-muted-foreground leading-relaxed line-clamp-2">{media.summary}</p>
-          )}
 
           {/* Version Selector Pills — content, not chrome */}
           {versions.length > 1 && (
@@ -915,116 +921,39 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
             </div>
           )}
 
-          {/* Quality Score */}
-          <div>
-            {(sv?.quality_tier ?? media.quality_tier) ? (() => {
-              const tier = sv?.quality_tier ?? media.quality_tier ?? 'SD'
-              const tierQuality = sv?.tier_quality ?? media.tier_quality ?? 'LOW'
-              const score = sv?.tier_score ?? media.tier_score ?? 0
-              const videoScore = Math.min(sv?.bitrate_tier_score ?? media.bitrate_tier_score ?? 0, 100)
-              const audioScore = Math.min(sv?.audio_tier_score ?? media.audio_tier_score ?? 0, 100)
-              const hasScores = (sv?.bitrate_tier_score ?? media.bitrate_tier_score) != null
-
-              // Arc gauge geometry
-              const radius = 40
-              const stroke = 5
-              const circumference = Math.PI * radius // half-circle
-              const scoreOffset = circumference - (circumference * score / 100)
-
-              // Per-metric colors
-              const colorFor = (s: number) => s >= 75 ? 'hsl(var(--primary))' : s >= 50 ? 'hsl(45 93% 47%)' : 'hsl(0 84% 60%)'
-              const scoreColor = colorFor(score)
-              const videoColor = colorFor(videoScore)
-              const audioColor = colorFor(audioScore)
-
-
-              return (
-                <div className="space-y-3">
-                  {/* Main gauge + tier */}
-                  <div className="flex items-center gap-5">
-                    {/* Arc gauge */}
-                    <div className="relative shrink-0" style={{ width: 96, height: 56 }}>
-                      <svg viewBox="0 0 96 56" className="w-full h-full">
-                        {/* Background arc */}
-                        <path
-                          d="M 8 52 A 40 40 0 0 1 88 52"
-                          fill="none"
-                          stroke="hsl(var(--muted))"
-                          strokeWidth={stroke}
-                          strokeLinecap="round"
-                        />
-                        {/* Score arc */}
-                        <path
-                          d="M 8 52 A 40 40 0 0 1 88 52"
-                          fill="none"
-                          stroke={scoreColor}
-                          strokeWidth={stroke}
-                          strokeLinecap="round"
-                          strokeDasharray={`${circumference}`}
-                          strokeDashoffset={scoreOffset}
-                          className="transition-[stroke-dashoffset] duration-700 ease-out"
-                        />
-                      </svg>
-                      {/* Score number centered in arc */}
-                      <div className="absolute inset-0 flex items-end justify-center pb-0.5">
-                        <span className="text-h2 font-semibold tabular-nums leading-none">{score}</span>
-                      </div>
-                    </div>
-
-                    {/* Tier + quality label */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-title font-semibold">{tier}</span>
-                        <span className="text-label text-muted-foreground">{tierQuality === 'HIGH' ? 'Excellent' : tierQuality === 'MEDIUM' ? 'Good' : 'Needs upgrade'}</span>
-                      </div>
-                      {/* Video / Audio one-liner */}
-                      {hasScores && (
-                        <div className="flex items-center gap-3 mt-2 text-caption text-muted-foreground">
-                          <div className="flex items-center gap-1.5">
-                            <span>Video</span>
-                            <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
-                              <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${videoScore}%`, backgroundColor: videoColor }} />
-                            </div>
-                            <span className="tabular-nums font-medium text-foreground">{videoScore}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <span>Audio</span>
-                            <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
-                              <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${audioScore}%`, backgroundColor: audioColor }} />
-                            </div>
-                            <span className="tabular-nums font-medium text-foreground">{audioScore}</span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Insight banner */}
-                  {sv && (() => {
-                    const insight = getVersionInsight(sv)
-                    if (!insight) return null
-                    return (
-                      <div className="text-label text-amber-500">
-                        {insight.type === 'redundant'
-                          ? 'A better version exists \u2014 this copy may be safe to remove.'
-                          : 'This version scores LOW quality \u2014 consider replacing it.'}
-                      </div>
-                    )
-                  })()}
-                </div>
-              )
-            })() : (
-              <div className="text-label text-muted-foreground text-center py-2">
-                Quality score not available — rescan to analyze
+          {/* Insight banner (version quality warning) */}
+          {!isMobile && sv && (() => {
+            const insight = getVersionInsight(sv)
+            if (!insight) return null
+            return (
+              <div className="text-label text-amber-500">
+                {insight.type === 'redundant'
+                  ? 'A better version exists \u2014 this copy may be safe to remove.'
+                  : 'This version scores LOW quality \u2014 consider replacing it.'}
               </div>
-            )}
-          </div>
+            )
+          })()}
 
-          {/* Video & Audio — 2-column grid (stacks on mobile) */}
-          <div className={`grid ${isMobile ? 'grid-cols-1' : 'grid-cols-2'} gap-4`}>
+          {/* Video & Audio — 2-column grid with score bars as headers */}
+          <div className="grid grid-cols-2 gap-3">
             {/* Video */}
             <div>
-              <h3 className="text-caption font-semibold text-muted-foreground mb-2">Video</h3>
+              {(() => {
+                const videoScore = Math.min(sv?.bitrate_tier_score ?? media.bitrate_tier_score ?? 0, 100)
+                return (
+                  <div className="flex items-center gap-2 mb-2">
+                    <h3 className="text-caption font-semibold text-muted-foreground">Video</h3>
+                    {(sv?.bitrate_tier_score ?? media.bitrate_tier_score) != null && (
+                      <>
+                        <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden max-w-20">
+                          <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${videoScore}%`, backgroundColor: getScoreColor(videoScore) }} />
+                        </div>
+                        <span className="text-caption tabular-nums font-medium">{videoScore}</span>
+                      </>
+                    )}
+                  </div>
+                )
+              })()}
               <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-label">
                 <span className="text-muted-foreground">Dimensions</span>
                 <span className="font-medium">{sv?.width ?? media.width}×{sv?.height ?? media.height}</span>
@@ -1059,18 +988,45 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
 
             {/* Audio */}
             <div>
-              <h3 className="text-caption font-semibold text-muted-foreground mb-2">
-                Audio{svAudioTracks.length > 0 ? ` (${svAudioTracks.length})` : ''}
-              </h3>
+              {(() => {
+                const baseAudioScore = Math.min(sv?.audio_tier_score ?? media.audio_tier_score ?? 0, 100)
+                const tier = sv?.quality_tier ?? media.quality_tier ?? 'SD'
+                const audioScore = selectedAudioIdx !== null && svAudioTracks[selectedAudioIdx]
+                  ? getTrackAudioTierScore(svAudioTracks[selectedAudioIdx], tier)
+                  : baseAudioScore
+                return (
+                  <div className="flex items-center gap-2 mb-2">
+                    <h3 className="text-caption font-semibold text-muted-foreground">
+                      Audio{svAudioTracks.length > 0 ? ` (${svAudioTracks.length})` : ''}
+                    </h3>
+                    {(sv?.audio_tier_score ?? media.audio_tier_score) != null && (
+                      <>
+                        <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden max-w-20">
+                          <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${audioScore}%`, backgroundColor: getScoreColor(audioScore) }} />
+                        </div>
+                        <span className="text-caption tabular-nums font-medium">{audioScore}</span>
+                      </>
+                    )}
+                  </div>
+                )
+              })()}
               {/* Audio Tracks */}
               {svAudioTracks.length > 0 ? (
                 <div className="space-y-2">
                   {svAudioTracks.map((track, idx) => {
                     const commentary = isCommentary(track)
+                    const isSelected = selectedAudioIdx === idx
+                    const trackTier = sv?.quality_tier ?? media.quality_tier ?? 'SD'
+                    const trackScore = getTrackAudioTierScore(track, trackTier)
                     return (
-                      <div key={idx} className={`text-label ${idx > 0 ? 'pt-2 border-t border-border' : ''} ${commentary ? 'opacity-50' : ''}`}>
+                      <div
+                        key={idx}
+                        className={`text-label ${idx > 0 ? 'pt-3' : ''} ${commentary ? 'opacity-50' : ''} cursor-pointer rounded-lg px-2 py-1 -mx-2 transition-colors ${isSelected ? 'bg-muted/50' : 'hover:bg-muted/30'}`}
+                        onClick={() => setSelectedAudioIdx(isSelected ? null : idx)}
+                      >
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-medium">{track.codec?.toUpperCase()} {formatChannels(track.channels)}</span>
+                          <span className={`text-caption tabular-nums ${isSelected ? '' : 'text-muted-foreground'}`} style={isSelected ? { color: getScoreColor(trackScore) } : undefined}>{trackScore}</span>
                           {isAudioBitrateLow(track, sv?.quality_tier ?? media.quality_tier) && <LowIndicator />}
                           {track.hasObjectAudio && (
                             <span className="px-1.5 py-0.5 text-caption bg-muted text-muted-foreground rounded">Atmos</span>
@@ -1144,9 +1100,13 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
             <h3 className="text-caption font-semibold text-muted-foreground mb-2">File Information</h3>
             <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-label">
               <span className="text-muted-foreground">Path</span>
-              <span className="font-mono text-caption truncate" title={sv?.file_path ?? media.file_path}>
+              <button
+                onClick={() => window.electronAPI.showInFolder(sv?.file_path ?? media.file_path)}
+                className="font-mono text-caption truncate text-left text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                title={`${sv?.file_path ?? media.file_path}\n\nClick to reveal in file browser`}
+              >
                 {sv?.file_path ?? media.file_path}
-              </span>
+              </button>
               {media.imdb_id && <>
                 <span className="text-muted-foreground">IMDb</span>
                 <button

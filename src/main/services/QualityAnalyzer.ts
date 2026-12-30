@@ -364,7 +364,8 @@ export class QualityAnalyzer {
 
   /**
    * Calculate continuous audio tier score (0-100) from audio characteristics.
-   * Pure bitrate-based scoring against tier thresholds — no codec bonuses.
+   * Normalizes bitrate per channel so stereo tracks aren't penalized against
+   * thresholds designed for surround sound (6 channels).
    */
   private calculateAudioTierScore(
     bestAudio: { codec: string; channels: number; bitrate: number; hasObjectAudio: boolean },
@@ -377,14 +378,21 @@ export class QualityAnalyzer {
 
     if (bestAudio.bitrate <= 0) return 0
 
+    // Normalize bitrate to 6-channel equivalent so stereo tracks score fairly.
+    // Thresholds are calibrated for 5.1 (6ch). A stereo track at 224 kbps
+    // has the same per-channel quality as a 5.1 track at 672 kbps.
+    const channels = Math.max(bestAudio.channels || 2, 1)
+    const referenceChannels = 6
+    const effectiveBitrate = bestAudio.bitrate * (referenceChannels / channels)
+
     const { medium, high } = this.audioThresholds[tier]
-    if (medium <= 0) return bestAudio.bitrate > 0 ? 50 : 0
-    if (high <= medium) return bestAudio.bitrate >= medium ? 100 : Math.round((bestAudio.bitrate / medium) * 50)
-    if (bestAudio.bitrate >= high) return 100
-    if (bestAudio.bitrate < medium) {
-      return Math.round((bestAudio.bitrate / medium) * 50)
+    if (medium <= 0) return effectiveBitrate > 0 ? 50 : 0
+    if (high <= medium) return effectiveBitrate >= medium ? 100 : Math.round((effectiveBitrate / medium) * 50)
+    if (effectiveBitrate >= high) return 100
+    if (effectiveBitrate < medium) {
+      return Math.round((effectiveBitrate / medium) * 50)
     }
-    return 50 + Math.round(((bestAudio.bitrate - medium) / (high - medium)) * 49)
+    return 50 + Math.round(((effectiveBitrate - medium) / (high - medium)) * 49)
   }
 
   /**
@@ -692,7 +700,7 @@ export class QualityAnalyzer {
   /**
    * Get quality summary statistics
    */
-  getQualityDistribution(sourceId?: string): {
+  getQualityDistribution(sourceId?: string, mediaType?: 'movie' | 'episode'): {
     byTier: {
       [tier: string]: { low: number; medium: number; high: number }
     }
@@ -703,9 +711,7 @@ export class QualityAnalyzer {
     }
   } {
     const db = getDatabase()
-    const scores = sourceId
-      ? db.getQualityScoresForSource(sourceId)
-      : db.getQualityScores()
+    const scores = db.getQualityScoresFiltered(sourceId, mediaType)
 
     const distribution = {
       byTier: {
@@ -769,7 +775,7 @@ export class QualityAnalyzer {
     let tierQuality: 'LOW' | 'MEDIUM' | 'HIGH'
     if (tierScore >= 75) {
       tierQuality = 'HIGH'
-    } else if (tierScore >= 40) {
+    } else if (tierScore >= 50) {
       tierQuality = 'MEDIUM'
     } else {
       tierQuality = 'LOW'
@@ -789,8 +795,7 @@ export class QualityAnalyzer {
       }
     }
 
-    const needsUpgrade = qualityTier === 'LOSSY_LOW' ||
-      qualityTier === 'LOSSY_MID'
+    const needsUpgrade = qualityTier === 'LOSSY_LOW'
 
     return {
       album_id: album.id!,

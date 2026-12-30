@@ -17,6 +17,7 @@ import type {
   ArtistCompleteness, AlbumCompleteness,
   WishlistItem,
   TVShowFilters,
+  MediaIssue,
 } from '../types/database'
 import type {
   Notification, NotificationCountResult,
@@ -79,6 +80,8 @@ export interface DatabaseServiceInterface {
   getQualityScore(mediaItemId: number): QualityScore | null
   getQualityScoreByMediaId(mediaItemId: number): QualityScore | null
   getQualityScores(): QualityScore[]
+  getQualityScoresFiltered(sourceId?: string, mediaType?: 'movie' | 'episode'): QualityScore[]
+  getResolutionBreakdown(sourceId?: string, mediaType?: 'movie' | 'episode'): Array<{ tier: string; count: number }>
   getQualityDistribution(): Record<string, unknown>
 
   // --- Media Sources ---
@@ -279,6 +282,13 @@ export interface DatabaseServiceInterface {
   // --- Quality Snapshots ---
   recordQualitySnapshot(sourceId: string, snapshotType: 'video' | 'music', data: { tierDistribution: Record<string, number>; qualityDistribution: Record<string, number>; totalItems: number; averageScore: number }): void
   getQualitySnapshots(sourceId: string | undefined, snapshotType: 'video' | 'music', limit?: number): import('../types/database').QualitySnapshot[]
+
+  // --- Media Issues ---
+  clearMediaIssuesForLibrary(sourceId: string, libraryId: string): void
+  addMediaIssue(issue: MediaIssue): void
+  getMediaIssues(sourceId?: string): MediaIssue[]
+  getMediaIssueCount(sourceId?: string): number
+  deleteMediaIssuesForSource(sourceId: string): void
 
   // --- Metadata Matching ---
   updateSeriesMatch(seriesTitle: string, newTmdbId: string, sourceId: string, newTitle?: string, posterUrl?: string): void | Promise<void>

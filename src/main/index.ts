@@ -152,7 +152,7 @@ const VITE_DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL']
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1215,
+    width: 1320,
     height: 840,
     minWidth: 1000,
     minHeight: 600,
@@ -165,9 +165,8 @@ function createWindow() {
       spellcheck: false,
       enableWebSQL: false,
     },
-    titleBarStyle: 'default',
-    frame: true,
-    backgroundColor: '#14151a', // Match app's dark background
+    frame: false,
+    backgroundColor: '#14151a',
     show: false, // Don't show until ready
   })
 
@@ -180,6 +179,17 @@ function createWindow() {
 
   // App version handler
   ipcMain.handle('app:getVersion', () => app.getVersion())
+
+  // Window control handlers (frameless window)
+  ipcMain.on('window:minimize', () => win?.minimize())
+  ipcMain.on('window:maximize', () => {
+    if (win?.isMaximized()) win.unmaximize()
+    else win?.maximize()
+  })
+  ipcMain.on('window:close', () => win?.close())
+  ipcMain.handle('window:isMaximized', () => win?.isMaximized() ?? false)
+  win.on('maximize', () => win?.webContents.send('window:maximizeChanged', true))
+  win.on('unmaximize', () => win?.webContents.send('window:maximizeChanged', false))
 
   // Disable default menu
   win.removeMenu()

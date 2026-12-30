@@ -7,7 +7,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useToast } from '../../contexts/ToastContext'
 import { FixedSizeList as VirtualList, VariableSizeList } from 'react-window'
-import { Sparkles, Library, ListChecks, Tv, Film, Music, Disc3, CircleFadingArrowUp, ChevronDown, Plus, EyeOff, HardDrive, BarChart3, Users, Search, Loader2, X, ArrowUpDown, Star, WifiOff, RefreshCw } from 'lucide-react'
+import { Sparkles, Library, ListChecks, Tv, Film, Music, Disc3, CircleFadingArrowUp, ChevronDown, Plus, EyeOff, HardDrive, BarChart3, Users, Search, Loader2, X, ArrowUpDown, Star, WifiOff, RefreshCw, AlertTriangle, Maximize2, Minimize2 } from 'lucide-react'
 import { AddToWishlistButton } from '../wishlist/AddToWishlistButton'
 import { MediaDetails } from '../library/MediaDetails'
 import { useSources } from '../../contexts/SourceContext'
@@ -19,7 +19,7 @@ import {
 } from '../../utils/dismissEvents'
 import { applyCollectionFilters, applySeriesFilters, applyArtistFilters } from '../../utils/completenessFilters'
 import { AnimatedNumber } from '../ui/AnimatedNumber'
-import QualityTrendChart from './QualityTrendChart'
+import { UpgradeSankey } from './UpgradeSankey'
 import { Button } from '../ui/Button'
 import { Input, Select } from '../ui/Input'
 
@@ -173,6 +173,7 @@ export function Dashboard({
 
   // Expanded state for expandable rows
   const [expandedCollections, setExpandedCollections] = useState<Set<number>>(new Set())
+  const [sankeyExpanded, setSankeyExpanded] = useState(false)
   const [expandedSeries, setExpandedSeries] = useState<Set<number>>(new Set())
   const [expandedArtists, setExpandedArtists] = useState<Set<number>>(new Set())
 
@@ -392,7 +393,7 @@ export function Dashboard({
         window.electronAPI.seriesGetStats(sourceId),
         window.electronAPI.qualityGetDistribution(sourceId),
         window.electronAPI.wishlistGetCountsByReason(),
-        window.electronAPI.qualityGetSnapshots(sourceId, snapshotType),
+        window.electronAPI.qualityGetSnapshots(undefined, snapshotType),
         window.electronAPI.getMediaIssues(sourceId),
       ])
 
@@ -1375,43 +1376,7 @@ export function Dashboard({
     }
   }, [loadDashboardData])
 
-  const hasNothing = !hasAnyLibrary || (!hasMovieUpgrades && !hasTvUpgrades && !hasMusicUpgrades && !hasCollections && !hasSeries && !hasArtists)
-
-  if (isLoading) {
-    return (
-      <div
-        ref={containerRef}
-        className="fixed flex flex-col overflow-hidden transition-[left,right] duration-300 ease-out"
-        style={{
-          top: isMobile ? 'max(env(safe-area-inset-top, 0px), 8px)' : '76px',
-          left: isMobile ? '8px' : (sidebarCollapsed ? '96px' : '288px'),
-          right: isMobile ? '8px' : '16px',
-          bottom: isMobile ? '80px' : '16px'
-        }}
-      >
-        <div className="flex-1 flex gap-4 px-4 pb-4 overflow-x-auto overflow-y-hidden">
-          {[0, 1, 2].map((col) => (
-            <div key={col} className="flex-1 min-w-[280px] flex flex-col bg-card rounded-2xl shadow-xl overflow-hidden">
-              <div className="shrink-0 p-4 border-b border-border/30">
-                <div className="h-4 w-24 bg-muted/50 rounded animate-pulse" />
-              </div>
-              <div className="flex-1 p-3 space-y-2 overflow-hidden">
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <div key={i} className="flex items-center gap-3 px-2 py-2 rounded-lg">
-                    <div className="w-8 h-8 bg-muted/50 rounded animate-pulse shrink-0" />
-                    <div className="flex-1 space-y-1.5">
-                      <div className="h-3 bg-muted/50 rounded animate-pulse" style={{ width: `${55 + ((i * 17 + col * 11) % 35)}%` }} />
-                      <div className="h-2.5 bg-muted/40 rounded animate-pulse" style={{ width: `${30 + ((i * 13 + col * 7) % 25)}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    )
-  }
+  const hasNothing = hasLoadedOnce.current && (!hasAnyLibrary || (!hasMovieUpgrades && !hasTvUpgrades && !hasMusicUpgrades && !hasCollections && !hasSeries && !hasArtists))
 
   if (error) {
     return (
@@ -1419,7 +1384,7 @@ export function Dashboard({
         ref={containerRef}
         className="fixed flex flex-col items-center justify-center transition-[left,right] duration-300 ease-out"
         style={{
-          top: isMobile ? 'max(env(safe-area-inset-top, 0px), 8px)' : '76px',
+          top: isMobile ? 'max(env(safe-area-inset-top, 0px), 8px)' : '60px',
           left: isMobile ? '8px' : (sidebarCollapsed ? '96px' : '288px'),
           right: isMobile ? '8px' : '16px',
           bottom: isMobile ? '80px' : '16px'
@@ -1440,11 +1405,32 @@ export function Dashboard({
       ref={containerRef}
       className="fixed bottom-0 flex flex-col overflow-visible transition-[left,right] duration-300 ease-out pb-4"
       style={{
-        top: isMobile ? 'max(env(safe-area-inset-top, 0px), 8px)' : '76px',
+        top: isMobile ? 'max(env(safe-area-inset-top, 0px), 8px)' : '60px',
         left: isMobile ? '8px' : (sidebarCollapsed ? '96px' : '288px'),
-        right: isMobile ? '8px' : '16px'
-      }}
-    >
+        right: isMobile ? '8px' : '0px'
+      }}>
+      {/* Expanded pipeline — full overlay */}
+      {sankeyExpanded && (
+        <div className="absolute inset-0 z-20 p-4 overflow-y-auto">
+          <div className="bg-card rounded-2xl shadow-xl p-4 relative min-h-full">
+            <div className="flex items-center gap-2 mb-2">
+              <BarChart3 className="w-4 h-4 text-muted-foreground" />
+              <span className="text-caption text-muted-foreground font-medium">Pipeline</span>
+            </div>
+            <button
+              onClick={() => setSankeyExpanded(false)}
+              className="absolute top-3 right-3 p-1 text-muted-foreground hover:text-foreground transition-colors z-10"
+              title="Collapse"
+            >
+              <Minimize2 className="w-4 h-4" />
+            </button>
+            <UpgradeSankey
+              sourceId={activeSourceId || undefined}
+              expanded
+            />
+          </div>
+        </div>
+      )}
       {/* Empty states */}
       {hasNothing && (
         <div className="flex-1 flex flex-col items-center justify-center py-20 text-center">
@@ -1503,6 +1489,9 @@ export function Dashboard({
                     {duplicateCount > 0 && (
                       <span className="flex items-center gap-1.5"><Library className="w-3 h-3" /><AnimatedNumber value={duplicateCount} /> dupes</span>
                     )}
+                    {mediaIssues.length > 0 && (
+                      <span className="flex items-center gap-1.5 text-amber-500"><AlertTriangle className="w-3 h-3" /><AnimatedNumber value={mediaIssues.length} /> issue{mediaIssues.length !== 1 ? 's' : ''}</span>
+                    )}
                     {sources.length > 0 && (
                       <span className="flex items-center gap-1.5"><Users className="w-3 h-3" />{sources.length} source{sources.length !== 1 ? 's' : ''}</span>
                     )}
@@ -1533,68 +1522,22 @@ export function Dashboard({
               </div>
             </div>
 
-            {/* Quality Progress */}
-            <div className="bg-card rounded-2xl shadow-xl p-4">
-              <div className="flex items-center gap-2 mb-3">
+            {/* Pipeline */}
+            <div className="bg-card rounded-2xl shadow-xl p-4 relative">
+              <div className="flex items-center gap-2 mb-2">
                 <BarChart3 className="w-4 h-4 text-muted-foreground" />
-                <span className="text-caption text-muted-foreground font-medium">Progress</span>
+                <span className="text-caption text-muted-foreground font-medium">Pipeline</span>
               </div>
-              {qualitySnapshots.length >= 2 ? (() => {
-                // Compute progress headline from first → last snapshot
-                const first = qualitySnapshots[0]
-                const last = qualitySnapshots[qualitySnapshots.length - 1]
-                const isVideo = hasMovies || hasTV
-                const parseDist = (s: typeof first) => {
-                  const dist = JSON.parse(s.tier_distribution) as Record<string, number>
-                  const total = Object.values(dist).reduce((a, b) => a + b, 0) || 1
-                  if (isVideo) {
-                    const hd = (dist['4K'] || 0) + (dist['1080p'] || 0)
-                    return Math.round(hd / total * 100)
-                  }
-                  const lossless = (dist['LOSSLESS'] || 0) + (dist['HI_RES'] || 0)
-                  return Math.round(lossless / total * 100)
-                }
-                const firstPct = parseDist(first)
-                const lastPct = parseDist(last)
-                const delta = lastPct - firstPct
-                const firstDate = new Date(first.created_at)
-                const monthName = firstDate.toLocaleDateString(undefined, { month: 'short', year: firstDate.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined })
-                const upgradeCount = movieUpgrades.length + tvUpgrades.length + musicUpgrades.length
-
-                return (
-                  <div className="space-y-3">
-                    {/* Headline stat */}
-                    <div>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-h2 font-semibold tabular-nums">{lastPct}%</span>
-                        <span className="text-label text-muted-foreground">{isVideo ? 'HD' : 'lossless'}</span>
-                        {delta !== 0 && (
-                          <span className={`text-caption font-medium ${delta > 0 ? 'text-primary' : 'text-muted-foreground'}`}>
-                            {delta > 0 ? '+' : ''}{delta}% since {monthName}
-                          </span>
-                        )}
-                      </div>
-                      {upgradeCount > 0 && (
-                        <div className="text-caption text-muted-foreground mt-0.5">
-                          {upgradeCount} item{upgradeCount !== 1 ? 's' : ''} to upgrade
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Trend chart — hero element */}
-                    <QualityTrendChart
-                      snapshots={qualitySnapshots}
-                      type={isVideo ? 'video' : 'music'}
-                    />
-                  </div>
-                )
-              })() : libraryStats && libraryStats.totalItems > 0 ? (
-                <div className="text-caption text-muted-foreground">
-                  Progress tracking begins after your next scan
-                </div>
-              ) : (
-                <div className="text-h2 font-semibold text-muted-foreground">—</div>
-              )}
+              <button
+                onClick={() => setSankeyExpanded(true)}
+                className="absolute top-3 right-3 p-1 text-muted-foreground hover:text-foreground transition-colors"
+                title="Expand"
+              >
+                <Maximize2 className="w-4 h-4" />
+              </button>
+              <UpgradeSankey
+                sourceId={activeSourceId || undefined}
+              />
             </div>
 
             {/* Storage & Codecs */}

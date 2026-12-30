@@ -137,6 +137,7 @@ export function MediaBrowser({
     tierFilter, setTierFilter,
     qualityFilter, setQualityFilter,
     alphabetFilter, setAlphabetFilter,
+    getAlphabetFilter, setAlphabetFilterForView,
     debouncedTierFilter, debouncedQualityFilter,
   } = useLibraryFilters(searchInput)
    
@@ -145,13 +146,13 @@ export function MediaBrowser({
     setView(newView)
     setTierFilter('all')
     setQualityFilter('all')
-    setAlphabetFilter(null)
+    setAlphabetFilter(getAlphabetFilter(newView))
     setSelectedShow(null)
     setSelectedSeason(null)
     setSelectedArtist(null)
     setSelectedAlbum(null)
     setAlbumTracks([])
-  }, [setTierFilter, setQualityFilter, setAlphabetFilter])
+  }, [setTierFilter, setQualityFilter, setAlphabetFilter, getAlphabetFilter])
 
   // Compute search dropdown position from the search container ref
   const getSearchDropdownStyle = useCallback((): React.CSSProperties => {
@@ -381,6 +382,7 @@ export function MediaBrowser({
   useEffect(() => {
     if (libraryTab && libraryTab !== view) {
       setView(libraryTab)
+      setAlphabetFilter(getAlphabetFilter(libraryTab))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [libraryTab])
@@ -932,10 +934,10 @@ export function MediaBrowser({
 
   // Alphabet navigation — server-side filter for desktop, offset-jump for mobile
   const scrollToLetter = useCallback((letter: string | null) => {
-    setAlphabetFilter(letter)
+    setAlphabetFilterForView(view, letter)
     const container = scrollContainerRef.current
     if (container) container.scrollTop = 0
-  }, [setAlphabetFilter])
+  }, [setAlphabetFilterForView, view])
 
   // Mobile scrubber: jump to letter offset without filtering
   const handleMobileScrubLetter = useCallback(async (letter: string | null) => {
@@ -1820,7 +1822,7 @@ export function MediaBrowser({
       {/* Library Content Container - self-contained element */}
       <main
         id="library-content"
-        className={`${hideHeader ? 'absolute inset-0' : 'fixed top-[76px] bottom-4'} transition-[left,right,opacity] duration-300 ease-out flex flex-col ${isRefreshing ? 'opacity-60' : 'opacity-100'}`}
+        className={`${hideHeader ? 'absolute inset-0' : 'fixed top-[60px] bottom-4'} transition-[left,right,opacity] duration-300 ease-out flex flex-col ${isRefreshing ? 'opacity-60' : 'opacity-100'}`}
         style={hideHeader ? undefined : {
           left: sidebarCollapsed ? '96px' : '288px',
           right: '16px'

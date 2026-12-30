@@ -507,7 +507,7 @@ export function WishlistPanel({ isOpen, onClose, isMobile = false, inline = fals
       id="wishlist-panel"
       className={inline
         ? 'flex flex-col h-full overflow-hidden'
-        : `fixed top-[76px] bottom-4 right-4 w-[22rem] bg-card border border-border rounded-2xl shadow-xl z-[46] slide-panel flex flex-col overflow-hidden transition-opacity duration-200 ease-out ${
+        : `fixed top-[60px] bottom-4 right-4 w-[22rem] bg-card border border-border rounded-2xl shadow-xl z-[46] slide-panel flex flex-col overflow-hidden transition-opacity duration-200 ease-out ${
             isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`
       }

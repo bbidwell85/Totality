@@ -715,6 +715,22 @@ export class SourceManager {
         }
       }
 
+      // Store media issues (replace previous issues for this library)
+      try {
+        const db = getDatabase()
+        db.clearMediaIssuesForLibrary(sourceId, libraryId)
+        if (result.mediaIssues && result.mediaIssues.length > 0) {
+          for (const issue of result.mediaIssues) {
+            issue.source_id = sourceId
+            issue.library_id = libraryId
+            db.addMediaIssue(issue)
+          }
+          console.log(`[SourceManager] Stored ${result.mediaIssues.length} media issues for library ${libraryId}`)
+        }
+      } catch (err) {
+        console.error('[SourceManager] Failed to store media issues:', err)
+      }
+
       // Update library scan timestamp if successful
       if (result.success && library) {
         const db = getDatabase()

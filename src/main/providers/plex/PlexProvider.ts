@@ -49,7 +49,7 @@ import type {
   PlexMusicTrack,
   PlexResource,
 } from '../../types/plex'
-import type { MediaItem, MediaItemVersion, AudioTrack, SubtitleTrack, MusicArtist, MusicAlbum, MusicTrack } from '../../types/database'
+import type { MediaItem, MediaItemVersion, AudioTrack, SubtitleTrack, MusicArtist, MusicAlbum, MusicTrack, MediaIssue } from '../../types/database'
 
 const PLEX_API_URL = 'https://plex.tv/api/v2'
 const CLIENT_IDENTIFIER = 'totality'
@@ -103,6 +103,9 @@ export class PlexProvider implements MediaProvider {
   // Track items already warned about to avoid log spam during repeated polls
   private warnedSkippedItems = new Set<string>()
 
+  // Collect media issues detected during scans
+  private scanIssues: MediaIssue[] = []
+
   constructor(config: SourceConfig) {
     this.sourceId = config.sourceId || this.generateSourceId()
 
@@ -114,6 +117,12 @@ export class PlexProvider implements MediaProvider {
 
   private generateSourceId(): string {
     return `plex_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+  }
+
+  getAndClearScanIssues(): MediaIssue[] {
+    const issues = this.scanIssues
+    this.scanIssues = []
+    return issues
   }
 
   // ============================================================================
@@ -425,6 +434,7 @@ export class PlexProvider implements MediaProvider {
     // Reset cancellation flag and per-scan dedup sets
     this.scanCancelled = false
     this.warnedSkippedItems.clear()
+    this.scanIssues = []
 
     const { onProgress, sinceTimestamp, forceFullScan } = options || {}
     const isIncremental = !!sinceTimestamp && !forceFullScan
@@ -702,12 +712,14 @@ export class PlexProvider implements MediaProvider {
 
       result.success = true
       result.durationMs = Date.now() - startTime
-      console.log(`[PlexProvider ${this.sourceId}] Scan complete: ${result.itemsScanned} scanned, ${result.itemsAdded} added, ${result.itemsUpdated} updated, ${result.itemsRemoved} removed, ${result.errors.length} errors (${(result.durationMs / 1000).toFixed(1)}s)`)
+      result.mediaIssues = this.getAndClearScanIssues()
+      console.log(`[PlexProvider ${this.sourceId}] Scan complete: ${result.itemsScanned} scanned, ${result.itemsAdded} added, ${result.itemsUpdated} updated, ${result.itemsRemoved} removed, ${result.errors.length} errors, ${result.mediaIssues.length} issues (${(result.durationMs / 1000).toFixed(1)}s)`)
 
       return result
     } catch (error: unknown) {
       result.errors.push(getErrorMessage(error))
       result.durationMs = Date.now() - startTime
+      result.mediaIssues = this.getAndClearScanIssues()
       console.error(`[PlexProvider ${this.sourceId}] Scan failed after ${(result.durationMs / 1000).toFixed(1)}s: ${getErrorMessage(error)}`)
       return result
     }
@@ -1080,7 +1092,20 @@ export class PlexProvider implements MediaProvider {
 
   private convertToMediaItem(item: PlexMediaItem, showTmdbId?: string, showTitleSort?: string): { mediaItem: MediaItem; versions: Omit<MediaItemVersion, 'id' | 'media_item_id'>[] } | null {
     const allMedia = item.Media || []
-    if (allMedia.length === 0) return null
+    if (allMedia.length === 0) {
+      this.scanIssues.push({
+        source_id: this.sourceId || '',
+        library_id: '',
+        provider_item_id: item.ratingKey,
+        title: item.title,
+        series_title: item.grandparentTitle,
+        season_number: item.parentIndex,
+        episode_number: item.index,
+        issue_type: 'no_media',
+        details: JSON.stringify({ reason: 'No media entries found' }),
+      })
+      return null
+    }
 
     // Build version data for each Media entry
     type VersionData = Omit<MediaItemVersion, 'id' | 'media_item_id'>
@@ -1094,7 +1119,28 @@ export class PlexProvider implements MediaProvider {
       const audioStreams = part.Stream?.filter((s) => s.streamType === 2) || []
       const subtitleStreams = part.Stream?.filter((s) => s.streamType === 3) || []
 
-      if (!videoStream || audioStreams.length === 0) continue
+      if (!videoStream || audioStreams.length === 0) {
+        const issueKey = `${item.ratingKey}_${media.id}`
+        if (!this.warnedSkippedItems.has(issueKey)) {
+          this.scanIssues.push({
+            source_id: this.sourceId || '',
+            library_id: '',
+            provider_item_id: item.ratingKey,
+            title: item.title,
+            series_title: item.grandparentTitle,
+            season_number: item.parentIndex,
+            episode_number: item.index,
+            file_path: part.file,
+            issue_type: !videoStream ? 'missing_video' : 'missing_audio',
+            details: JSON.stringify({
+              reason: !videoStream ? 'No video stream found' : 'No audio streams found',
+              file: part.file,
+            }),
+          })
+          this.warnedSkippedItems.add(issueKey)
+        }
+        continue
+      }
 
       // Build audio tracks array with normalized values
       const audioTracks: AudioTrack[] = audioStreams.map((stream, index) => ({
@@ -1816,6 +1862,7 @@ export class PlexProvider implements MediaProvider {
     // Reset cancellation flag and per-scan dedup sets
     this.musicScanCancelled = false
     this.warnedSkippedItems.clear()
+    this.scanIssues = []
 
     const startTime = Date.now()
     const result: ScanResult = {

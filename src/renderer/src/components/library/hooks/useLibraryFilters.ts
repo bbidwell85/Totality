@@ -11,6 +11,8 @@ interface UseLibraryFiltersReturn {
   setQualityFilter: (filter: QualityFilter) => void
   alphabetFilter: string | null
   setAlphabetFilter: (filter: string | null) => void
+  getAlphabetFilter: (view: string) => string | null
+  setAlphabetFilterForView: (view: string, filter: string | null) => void
   debouncedTierFilter: TierFilter
   debouncedQualityFilter: QualityFilter
   filterItem: (item: MediaItem) => boolean
@@ -29,6 +31,16 @@ export function useLibraryFilters(searchQuery: string): UseLibraryFiltersReturn 
   const [tierFilter, setTierFilter] = useState<TierFilter>('all')
   const [qualityFilter, setQualityFilter] = useState<QualityFilter>('all')
   const [alphabetFilter, setAlphabetFilter] = useState<string | null>(null)
+  const [perViewAlphabetFilters, setPerViewAlphabetFilters] = useState<Record<string, string | null>>({})
+
+  const getAlphabetFilter = useCallback((view: string): string | null => {
+    return perViewAlphabetFilters[view] ?? null
+  }, [perViewAlphabetFilters])
+
+  const setAlphabetFilterForView = useCallback((view: string, filter: string | null) => {
+    setPerViewAlphabetFilters(prev => ({ ...prev, [view]: filter }))
+    setAlphabetFilter(filter)
+  }, [])
 
   // Debounced filter values (faster than search since they're button clicks)
   const [debouncedTierFilter, setDebouncedTierFilter] = useState<TierFilter>('all')
@@ -78,6 +90,8 @@ export function useLibraryFilters(searchQuery: string): UseLibraryFiltersReturn 
     setQualityFilter,
     alphabetFilter,
     setAlphabetFilter,
+    getAlphabetFilter,
+    setAlphabetFilterForView,
     debouncedTierFilter,
     debouncedQualityFilter,
     filterItem,

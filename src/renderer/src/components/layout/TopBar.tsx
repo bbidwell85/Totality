@@ -6,7 +6,7 @@
 
 import { useState, useEffect, useRef, useCallback, type ReactNode } from 'react'
 import { SETTING_KEYS } from '../../../../shared/settingKeys'
-import { Search, X, Home, Film, Tv, Music, Tags, ListChecks, Star, Settings, RefreshCw, Disc3, User, ArrowLeft, ArrowRight, Activity, Loader2 } from 'lucide-react'
+import { Search, X, Home, Film, Tv, Music, Tags, ListChecks, Star, Settings, RefreshCw, Disc3, User, ArrowLeft, ArrowRight, Activity, Loader2, Minus, Square, Copy } from 'lucide-react'
 import { useSources } from '../../contexts/SourceContext'
 import { useWishlist } from '../../contexts/WishlistContext'
 import { useNavigation } from '../../contexts/NavigationContext'
@@ -98,6 +98,14 @@ export function TopBar({
   const { sources } = useSources()
   const { count: wishlistCount } = useWishlist()
   const { navigateTo } = useNavigation()
+
+  // Window maximize state (frameless window controls)
+  const [isMaximized, setIsMaximized] = useState(false)
+  useEffect(() => {
+    window.electronAPI.windowIsMaximized?.().then(setIsMaximized)
+    const unsubscribe = window.electronAPI.onWindowMaximizeChanged?.(setIsMaximized)
+    return () => unsubscribe?.()
+  }, [])
 
   // Theme accent color for alerts
   const [themeAccentColor, setThemeAccentColor] = useState('')
@@ -331,11 +339,12 @@ export function TopBar({
   return (
     <header
       id="top-bar"
-      className="fixed top-4 left-4 right-4 z-100 bg-black/72 backdrop-blur-xl text-white rounded-2xl shadow-xl px-4 py-2"
+      className="fixed top-0 left-0 right-0 z-100 bg-black/72 backdrop-blur-xl text-white shadow-xl flex items-stretch"
       role="banner"
       aria-label="Main navigation"
+      style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
-      <div className="flex items-center gap-4">
+      <div className="flex-1 flex items-center gap-4 pl-4 py-2 min-w-0">
         {/* Left Section: Logo + Search */}
         <div className="flex items-center gap-4 flex-1 min-w-0">
           {/* Logo */}
@@ -679,7 +688,7 @@ export function TopBar({
                   aria-selected={!isDashboard && libraryTab === 'movies'}
                 >
                   <Film className="w-4 h-4" />
-                  {!isMobile && <span>Movies</span>}
+                  {!isMobile && <span className="hidden xl:inline">Movies</span>}
                 </button>
               )}
 
@@ -696,7 +705,7 @@ export function TopBar({
                   aria-selected={!isDashboard && libraryTab === 'tv'}
                 >
                   <Tv className="w-4 h-4" />
-                  {!isMobile && <span>TV Shows</span>}
+                  {!isMobile && <span className="hidden xl:inline">TV Shows</span>}
                 </button>
               )}
 
@@ -713,7 +722,7 @@ export function TopBar({
                   aria-selected={!isDashboard && libraryTab === 'music'}
                 >
                   <Music className="w-4 h-4" />
-                  {!isMobile && <span>Music</span>}
+                  {!isMobile && <span className="hidden xl:inline">Music</span>}
                 </button>
               )}
 
@@ -828,7 +837,35 @@ export function TopBar({
             </button>
           </Tooltip>
         </div>
+
       </div>
+
+        {/* Window Controls (frameless) */}
+        {!isMobile && (
+          <div className="flex items-stretch shrink-0">
+            <button
+              onClick={() => window.electronAPI.windowMinimize?.()}
+              className="w-11 flex items-center justify-center text-white/70 hover:bg-white/10 hover:text-white transition-colors"
+              aria-label="Minimize"
+            >
+              <Minus className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => window.electronAPI.windowMaximize?.()}
+              className="w-11 flex items-center justify-center text-white/70 hover:bg-white/10 hover:text-white transition-colors"
+              aria-label={isMaximized ? 'Restore' : 'Maximize'}
+            >
+              {isMaximized ? <Copy className="w-3.5 h-3.5 rotate-180" /> : <Square className="w-3.5 h-3.5" />}
+            </button>
+            <button
+              onClick={() => window.electronAPI.windowClose?.()}
+              className="w-11 flex items-center justify-center text-white/70 hover:bg-red-500 hover:text-white transition-colors"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
     </header>
   )
 }

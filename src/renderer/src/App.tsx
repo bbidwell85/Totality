@@ -538,9 +538,9 @@ const [showMoodSyncPanel, setShowMoodSyncPanel] = useState(false)
           <main
             className={`fixed bottom-0 transition-[left,right,top] duration-300 ease-out ${isMobile && !isTablet ? 'bg-background' : ''}`}
             style={{
-              top: isMobile && !isTablet ? '0px' : '76px',
+              top: isMobile && !isTablet ? '0px' : '60px',
               left: isMobile && !isTablet ? '0px' : (isTablet ? '96px' : (sidebarCollapsed ? '96px' : '288px')),
-              right: isMobile && !isTablet ? '0px' : (isTablet ? '0px' : '16px'),
+              right: '0px',
               bottom: '0px',
               paddingTop: isMobile && !isTablet ? '0px' : undefined,
             }}

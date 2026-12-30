@@ -1110,15 +1110,46 @@ export class TaskQueueService {
         }
       } catch (err) { console.error('[TaskQueue] Failed to create upgrade notification:', err) }
 
+      // Check for media issues detected during scan
+      try {
+        if (task.sourceId && (task.type === 'library-scan' || task.type === 'source-scan')) {
+          const issueDb = getDatabase()
+          const issueCount = issueDb.getMediaIssueCount(task.sourceId)
+          if (issueCount > 0) {
+            const issues = issueDb.getMediaIssues(task.sourceId)
+            const summary = issues.slice(0, 3).map((i: { issue_type: string; series_title?: string; title: string }) => {
+              const label = i.issue_type === 'missing_audio' ? 'missing audio' : i.issue_type === 'missing_video' ? 'missing video' : 'no media'
+              const name = i.series_title ? `${i.series_title} — ${i.title}` : i.title
+              return `${name}: ${label}`
+            }).join('; ')
+            const extra = issueCount > 3 ? ` (+${issueCount - 3} more)` : ''
+            issueDb.createNotification({
+              type: 'info',
+              title: `${issueCount} media issue${issueCount !== 1 ? 's' : ''} detected`,
+              message: `${summary}${extra}`,
+              sourceId: task.sourceId,
+              sourceName: task.label || undefined,
+              itemCount: issueCount,
+            })
+            emitNotificationCreated()
+          }
+        }
+      } catch (err) { console.error('[TaskQueue] Failed to create issues notification:', err) }
+
       // Always check wishlist after any task completes
       getWishlistCompletionService().checkAndComplete().catch((err) => {
         console.error('[TaskQueue] Wishlist completion check failed:', getErrorMessage(err))
       })
 
-      // Auto-queue completeness analysis for scanned libraries
+      // Auto-queue completeness analysis for scanned libraries (only when changes detected)
       if ((task.type === 'library-scan' || task.type === 'source-scan' || task.type === 'music-scan') &&
           ((task.result?.itemsAdded || 0) > 0 || (task.result?.itemsUpdated || 0) > 0 || (task.result?.itemsRemoved || 0) > 0)) {
         this.autoQueueCompleteness(task)
+      }
+
+      // Always run video quality analysis after video scans (records snapshot for trend tracking)
+      if (task.type === 'library-scan' || task.type === 'source-scan') {
+        this.autoRunVideoQualityAnalysisIfNeeded(task)
       }
     }
   }
@@ -1196,6 +1227,39 @@ export class TaskQueueService {
 
     doAnalysis().catch(err => {
       console.error('[TaskQueue] Auto music quality analysis failed:', getErrorMessage(err))
+    })
+  }
+
+  /**
+   * Run video quality analysis after movie/show scans if the source has video libraries.
+   * Always runs (not gated on changes) to ensure quality snapshots are recorded for trend tracking.
+   */
+  private autoRunVideoQualityAnalysisIfNeeded(task: QueuedTask): void {
+    const doAnalysis = async () => {
+      if (!task.sourceId) return
+      const db = getDatabase()
+      const libraries = task.libraryId
+        ? db.getSourceLibraries(task.sourceId).filter(
+            (l: { libraryId: string }) => l.libraryId === task.libraryId
+          )
+        : db.getSourceLibraries(task.sourceId).filter(
+            (l: { isEnabled: boolean }) => l.isEnabled
+          )
+      const hasVideo = libraries.some((l: { libraryType: string }) =>
+        l.libraryType === 'movie' || l.libraryType === 'show'
+      )
+      if (!hasVideo) return
+
+      const { getQualityAnalyzer } = await import('./QualityAnalyzer')
+      const analyzer = getQualityAnalyzer()
+      console.log('[TaskQueue] Auto-analyzing video quality...')
+      const count = await analyzer.analyzeAllMediaItems()
+      console.log(`[TaskQueue] Video quality analysis complete: ${count} items analyzed`)
+      this.sendLibraryUpdated('media')
+    }
+
+    doAnalysis().catch(err => {
+      console.error('[TaskQueue] Auto video quality analysis failed:', getErrorMessage(err))
     })
   }
 

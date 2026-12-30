@@ -12,6 +12,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   appReady: () => ipcRenderer.send('app:ready'),
   getAppVersion: () => ipcRenderer.invoke('app:getVersion'),
   openExternal: (url: string) => ipcRenderer.invoke('app:openExternal', url),
+  showInFolder: (filePath: string) => ipcRenderer.invoke('app:showInFolder', filePath),
+
+  // Window controls (frameless)
+  windowMinimize: () => ipcRenderer.send('window:minimize'),
+  windowMaximize: () => ipcRenderer.send('window:maximize'),
+  windowClose: () => ipcRenderer.send('window:close'),
+  windowIsMaximized: () => ipcRenderer.invoke('window:isMaximized'),
+  onWindowMaximizeChanged: (callback: (isMaximized: boolean) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, isMaximized: boolean) => callback(isMaximized)
+    ipcRenderer.on('window:maximizeChanged', handler)
+    return () => ipcRenderer.removeListener('window:maximizeChanged', handler)
+  },
 
   // ============================================================================
   // MEDIA SOURCES (Multi-Provider Support)
@@ -294,9 +306,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Quality Analysis
   qualityAnalyzeAll: () => ipcRenderer.invoke('quality:analyzeAll'),
-  qualityGetDistribution: (sourceId?: string) => ipcRenderer.invoke('quality:getDistribution', sourceId),
+  qualityGetDistribution: (sourceId?: string, mediaType?: 'movie' | 'episode') => ipcRenderer.invoke('quality:getDistribution', sourceId, mediaType),
+  qualityGetResolutionBreakdown: (sourceId?: string, mediaType?: 'movie' | 'episode') => ipcRenderer.invoke('quality:getResolutionBreakdown', sourceId, mediaType),
   qualityGetSnapshots: (sourceId?: string, snapshotType?: string) =>
     ipcRenderer.invoke('quality:getSnapshots', sourceId, snapshotType),
+  qualityExportSankeyData: () => ipcRenderer.invoke('quality:exportSankeyData'),
   qualityGetRecommendedFormat: (mediaItemId: number) =>
     ipcRenderer.invoke('quality:getRecommendedFormat', mediaItemId),
   onQualityAnalysisProgress: (callback: (progress: unknown) => void) => {
@@ -477,6 +491,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Music - Cancellation
   musicCancelScan: (sourceId: string) => ipcRenderer.invoke('music:cancelScan', sourceId),
+
+  // Media Issues
+  getMediaIssues: (sourceId?: string) => ipcRenderer.invoke('media:getIssues', sourceId),
+  getMediaIssueCount: (sourceId?: string) => ipcRenderer.invoke('media:getIssueCount', sourceId),
 
   // Barcode scanning
   barcodeLookup: (barcode: string) => ipcRenderer.invoke('barcode:lookup', barcode),
@@ -800,6 +818,14 @@ export interface ElectronAPI {
   appReady: () => void
   getAppVersion: () => Promise<string>
   openExternal: (url: string) => Promise<void>
+  showInFolder: (filePath: string) => Promise<void>
+
+  // Window controls (frameless)
+  windowMinimize: () => void
+  windowMaximize: () => void
+  windowClose: () => void
+  windowIsMaximized: () => Promise<boolean>
+  onWindowMaximizeChanged: (callback: (isMaximized: boolean) => void) => () => void
 
   // ============================================================================
   // MEDIA SOURCES (Multi-Provider Support)
@@ -1226,7 +1252,7 @@ export interface ElectronAPI {
 
   // Quality Analysis
   qualityAnalyzeAll: () => Promise<number>
-  qualityGetDistribution: (sourceId?: string) => Promise<{
+  qualityGetDistribution: (sourceId?: string, mediaType?: 'movie' | 'episode') => Promise<{
     byTier: {
       [tier: string]: { low: number; medium: number; high: number }
     }
@@ -1236,6 +1262,7 @@ export interface ElectronAPI {
       high: number
     }
   }>
+  qualityGetResolutionBreakdown: (sourceId?: string, mediaType?: 'movie' | 'episode') => Promise<Array<{ tier: string; count: number }>>
   qualityGetSnapshots: (sourceId?: string, snapshotType?: string) => Promise<Array<{
     id: number; source_id: string; snapshot_type: string
     tier_distribution: string; quality_distribution: string
@@ -1439,6 +1466,23 @@ export interface ElectronAPI {
 
   // Music - Cancellation
   musicCancelScan: (sourceId: string) => Promise<{ success: boolean }>
+
+  // Media Issues
+  getMediaIssues: (sourceId?: string) => Promise<Array<{
+    id: number
+    source_id: string
+    library_id: string
+    provider_item_id: string
+    title: string
+    series_title?: string
+    season_number?: number
+    episode_number?: number
+    file_path?: string
+    issue_type: 'missing_audio' | 'missing_video' | 'no_media'
+    details: string
+    created_at: string
+  }>>
+  getMediaIssueCount: (sourceId?: string) => Promise<number>
 
   // Barcode scanning
   barcodeLookup: (barcode: string) => Promise<Array<{

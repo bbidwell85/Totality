@@ -305,6 +305,21 @@ export interface QualitySnapshot {
   created_at: string
 }
 
+export interface MediaIssue {
+  id?: number
+  source_id: string
+  library_id: string
+  provider_item_id: string
+  title: string
+  series_title?: string
+  season_number?: number
+  episode_number?: number
+  file_path?: string
+  issue_type: 'missing_audio' | 'missing_video' | 'no_media'
+  details: string
+  created_at?: string
+}
+
 export interface AppSettings {
   id?: number
   key: string

@@ -370,7 +370,7 @@ export function Sidebar({ onOpenAbout, isCollapsed, onToggleCollapse }: SidebarP
   // Unified sidebar with conditional collapsed/expanded content
   return (
     <aside
-      className={`fixed left-4 top-[76px] bottom-4 ${isCollapsed ? 'w-16' : 'w-64'} bg-card/80 backdrop-blur-xl rounded-2xl shadow-xl z-40 flex flex-col overflow-hidden transition-[width] duration-300 ease-out will-change-[width]`}
+      className={`fixed left-4 top-[60px] bottom-4 ${isCollapsed ? 'w-16' : 'w-64'} bg-card/80 backdrop-blur-xl rounded-2xl shadow-xl z-40 flex flex-col overflow-hidden transition-[width] duration-300 ease-out will-change-[width]`}
       role="navigation"
       aria-label="Media sources"
     >
@@ -393,7 +393,7 @@ export function Sidebar({ onOpenAbout, isCollapsed, onToggleCollapse }: SidebarP
 
       {/* Collapsed view: Source icons only */}
       {isCollapsed && (
-        <div className="flex-1 p-2 overflow-y-auto flex flex-col items-center gap-2 transition-opacity duration-300 ease-out">
+        <div className="flex-1 p-2 overflow-y-auto overflow-x-hidden flex flex-col items-center gap-2 transition-opacity duration-300 ease-out">
           {isLoading && sources.length === 0 && (
             <div className="flex items-center justify-center py-4">
               <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
@@ -442,7 +442,7 @@ export function Sidebar({ onOpenAbout, isCollapsed, onToggleCollapse }: SidebarP
       {!isCollapsed && (
         <>
       {/* Media Sources Section */}
-      <div className="flex-1 p-4 pt-2 overflow-y-auto space-y-2">
+      <div className="flex-1 p-4 pt-2 overflow-y-auto overflow-x-hidden space-y-2">
 
         {/* Loading State */}
         {isLoading && sources.length === 0 && (

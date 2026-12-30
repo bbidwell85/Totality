@@ -8,6 +8,7 @@ import { Button } from '../ui/Button'
 import { AnimatedNumber } from '../ui/AnimatedNumber'
 import { useMenuClose } from '../../hooks/useMenuClose'
 import { providerColors, formatDuration } from './mediaUtils'
+import { getScoreColor } from '../../utils/qualityColors'
 import { useTheme } from '../../contexts/ThemeContext'
 import type {
   MusicArtist,
@@ -208,6 +209,7 @@ export function MusicView({
     mood?: string
     genres?: string
     file_path?: string
+    album_thumb_url?: string
   } | null>(null)
 
   // Close track quality modal on Escape
@@ -787,6 +789,7 @@ export function MusicView({
                           qualityTier: qualityTier,
                           artist_name: selectedAlbum.artist_name,
                           album_title: selectedAlbum.title,
+                          album_thumb_url: selectedAlbum.thumb_url,
                           mood: track.originalTrack?.mood,
                           genres: track.originalTrack?.genres,
                           file_path: track.file_path || track.originalTrack?.file_path,
@@ -889,7 +892,6 @@ export function MusicView({
           const bitrateKbps = selectedTrackForQuality.bitrate || 0
           const isLossy = !selectedTrackForQuality.is_lossless
           const isHighLossy = isLossy && bitrateKbps >= 256
-          const tierLabel = isHighLossy ? 'High' : tier ? tier.charAt(0).toUpperCase() + tier.slice(1) : 'Unknown'
           const tierDescription = tier === 'ultra' ? 'Hi-Res Lossless' :
                                   tier === 'high' ? 'CD-Quality Lossless' :
                                   isHighLossy ? 'High Bitrate Lossy' :
@@ -916,9 +918,6 @@ export function MusicView({
             if (tier === 'low') {
               return `${Math.round(selectedTrackForQuality.bitrate || 0)} kbps may have audible artifacts. Consider 256+ kbps for transparent quality, or lossless for archival.`
             }
-            if (tier === 'medium') {
-              return `Good for everyday listening. Lossless (FLAC) available for critical listening or archival.`
-            }
             return null
           }
           const issueText = getIssueText()
@@ -934,7 +933,7 @@ export function MusicView({
                 className={`bg-card overflow-hidden shadow-2xl flex flex-col relative ${
                   isMobile
                     ? 'w-full h-[85vh] rounded-t-[2rem] border border-border border-b-0 animate-slide-up'
-                    : 'rounded-2xl w-full max-w-lg max-h-[90vh] border border-border'
+                    : 'rounded-xl w-full max-w-md border border-border'
                 }`}
                 onClick={(e) => e.stopPropagation()}
               >
@@ -956,15 +955,15 @@ export function MusicView({
                 {/* Close button — fixed on modal */}
                 <button
                   onClick={() => setSelectedTrackForQuality(null)}
-                  className="absolute top-3 right-3 z-20 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-black/40 backdrop-blur-sm text-white/80 hover:bg-black/60 hover:text-white transition-colors"
+                  className="absolute top-1.5 right-1.5 z-20 w-7 h-7 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
                   aria-label="Close"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
 
                 {/* Unified scrollable content */}
                 <div
-                  className={`flex-1 overflow-y-auto relative ${isMobile ? 'px-4' : 'px-5 pt-5 pb-4'} space-y-6`}
+                  className={`flex-1 overflow-y-auto relative ${isMobile ? 'px-4' : 'px-4 pt-4 pb-3'} space-y-4`}
                   style={isMobile ? { paddingTop: 'calc(env(safe-area-inset-top, 0px) + 16px)' } : undefined}
                 >
                   {/* Mobile: backdrop art header */}
@@ -983,23 +982,35 @@ export function MusicView({
                     </div>
                   )}
 
-                  {/* Header: album art + track title + stats */}
-                  <div className="flex gap-4 pr-12 relative z-[1]">
+                  {/* Header: album art + title + arc gauge */}
+                  <div className="flex gap-3 relative z-[1]">
                     {selectedAlbum?.thumb_url && (
-                      <div className="w-28 h-28 shrink-0 rounded-lg overflow-hidden shadow-lg shadow-black/30">
+                      <div className="w-20 h-20 shrink-0 rounded-lg overflow-hidden shadow-lg shadow-black/30 relative">
                         <img src={selectedAlbum.thumb_url} alt={selectedAlbum?.title} className="w-full h-full object-cover" />
+                        {(tier === 'low') && (
+                          <div className="absolute bottom-0 left-0 z-10 bg-destructive text-white text-micro font-semibold px-1 py-0.5 rounded-tr-lg flex items-center gap-0.5">
+                            <CircleFadingArrowUp className="w-2.5 h-2.5" />
+                            Upgrade
+                          </div>
+                        )}
                       </div>
                     )}
                     <div className="flex-1 min-w-0">
-                      <h2 className="text-h3 font-semibold leading-tight tracking-tight">{selectedTrackForQuality.title}</h2>
+                      <h2 className="text-title font-semibold leading-tight tracking-tight truncate">{selectedTrackForQuality.title}</h2>
                       {(selectedTrackForQuality.artist_name || selectedTrackForQuality.album_title) && (
-                        <p className="text-label text-muted-foreground mt-1">
+                        <p className="text-caption text-muted-foreground mt-0.5 truncate">
                           {[selectedTrackForQuality.artist_name, selectedTrackForQuality.album_title].filter(Boolean).join(' · ')}
                         </p>
                       )}
-                      {(tier === 'low' || tier === 'medium') && (
-                        <div className="flex items-center gap-2 mt-3">
+                      <div className="text-caption text-muted-foreground mt-1">
+                        {tierDescription}
+                        {selectedTrackForQuality.bitrate ? ` · ${Math.round(selectedTrackForQuality.bitrate)} kbps` : ''}
+                        {selectedTrackForQuality.codec ? ` · ${selectedTrackForQuality.codec.toUpperCase()}` : ''}
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-1.5">
+                        {(tier === 'low') && (
                           <AddToWishlistButton
+                            compact
                             mediaType="track"
                             title={selectedTrackForQuality.title}
                             artistName={selectedTrackForQuality.artist_name}
@@ -1007,53 +1018,50 @@ export function MusicView({
                             posterUrl={selectedAlbum?.thumb_url || undefined}
                             reason="upgrade"
                           />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Quality Score */}
-                  <div>
-                    <div className="flex items-center justify-between gap-4">
-                      <div className="flex items-center gap-4 bg-muted/30 px-4 py-3 rounded-lg">
-                        <div className="text-center">
-                          <div className="text-h2 font-semibold">{tierLabel}</div>
-                          <div className="text-caption font-medium text-muted-foreground">{tierDescription}</div>
-                        </div>
-                        <div className="h-10 w-px bg-border" />
-                        <div className="text-center">
-                          <div className="text-h2 font-semibold">{tierScore}</div>
-                          <div className="text-caption font-medium text-muted-foreground">Score</div>
-                        </div>
-                      </div>
-
-                      {/* Quality Bar + Hi-Res badge */}
-                      <div className="flex-1 flex items-center gap-4">
-                        <div className="flex-1">
-                          <div className="flex items-baseline gap-1.5">
-                            <span className="text-label text-muted-foreground">Quality</span>
-                            <span className="text-label font-medium tabular-nums">{tierScore}</span>
-                          </div>
-                          <div className="h-1 bg-muted rounded-full overflow-hidden mt-1">
-                            <div className="h-full bg-primary transition-[width]" style={{ width: `${tierScore}%` }} />
-                          </div>
-                          <div className="text-label text-muted-foreground mt-0.5">
-                            {selectedTrackForQuality.is_lossless
-                              ? `${selectedTrackForQuality.bit_depth || 16}-bit / ${((selectedTrackForQuality.sample_rate || 44100) / 1000).toFixed(1)} kHz`
-                              : `${Math.round(selectedTrackForQuality.bitrate || 0)} kbps`
-                            } · Target: {tier === 'ultra' ? '24-bit+ / 96+ kHz'
-                              : tier === 'high' ? '16-bit+ / 44.1+ kHz'
-                              : isHighLossy ? '256+ kbps'
-                              : tier === 'medium' ? '192-256 kbps'
-                              : '160+ kbps'}
-                          </div>
-                        </div>
-                        {(selectedTrackForQuality.bit_depth ?? 0) >= 24 && (
-                          <span className="px-2 py-0.5 text-caption font-medium rounded bg-muted text-muted-foreground">Hi-Res</span>
                         )}
+                        <button onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(selectedTrackForQuality.title) }} className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors" title="Copy title">
+                          <Copy className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
+                    {/* Score indicator — ring on mobile, arc on desktop */}
+                    {(() => {
+                      const scoreColor = getScoreColor(tierScore)
+                      if (isMobile) {
+                        const r = 26, sw = 3.5
+                        const circ = 2 * Math.PI * r
+                        const offset = circ - (circ * tierScore / 100)
+                        return (
+                          <div className="shrink-0 self-center relative" style={{ width: 64, height: 64 }}>
+                            <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90">
+                              <circle cx="32" cy="32" r={r} fill="none" stroke="hsl(var(--muted) / 0.3)" strokeWidth={sw} />
+                              <circle cx="32" cy="32" r={r} fill="none" stroke={scoreColor} strokeWidth={sw} strokeLinecap="round" strokeDasharray={`${circ}`} strokeDashoffset={offset} className="transition-[stroke-dashoffset] duration-700 ease-out" />
+                            </svg>
+                            <div className="absolute inset-0 flex items-center justify-center">
+                              <span className="text-title font-semibold tabular-nums leading-none">{tierScore}</span>
+                            </div>
+                          </div>
+                        )
+                      }
+                      const r = 36, sw = 4, arcCx = 44, arcCy = 42
+                      const circ = Math.PI * r
+                      const offset = circ - (circ * tierScore / 100)
+                      return (
+                        <div className="shrink-0 flex flex-col items-center self-start mt-1 -mr-1">
+                          <div className="relative" style={{ width: 88, height: 52 }}>
+                            <svg viewBox="0 0 88 52" className="w-full h-full">
+                              <path d={`M ${arcCx - r} ${arcCy} A ${r} ${r} 0 0 1 ${arcCx + r} ${arcCy}`} fill="none" stroke="hsl(var(--muted) / 0.4)" strokeWidth={sw} strokeLinecap="round" />
+                              <path d={`M ${arcCx - r} ${arcCy} A ${r} ${r} 0 0 1 ${arcCx + r} ${arcCy}`} fill="none" stroke={scoreColor} strokeWidth={sw} strokeLinecap="round" strokeDasharray={`${circ}`} strokeDashoffset={offset} className="transition-[stroke-dashoffset] duration-700 ease-out" />
+                            </svg>
+                            <div className="absolute left-0 right-0 flex items-end justify-center" style={{ bottom: '7px' }}>
+                              <span className="text-h3 font-semibold tabular-nums leading-none">{tierScore}</span>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })()}
                   </div>
+
 
                   {/* Issue warning banner */}
                   {issueText && (
@@ -1079,9 +1087,13 @@ export function MusicView({
                       <span className="font-medium">{selectedTrackForQuality.bit_depth ? `${selectedTrackForQuality.bit_depth}-bit` : 'N/A'}</span>
                       {selectedTrackForQuality.file_path && <>
                         <span className="text-muted-foreground">Path</span>
-                        <span className="font-mono text-caption truncate" title={selectedTrackForQuality.file_path}>
+                        <button
+                          onClick={() => window.electronAPI.showInFolder(selectedTrackForQuality.file_path!)}
+                          className="font-mono text-caption truncate text-left text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                          title={`${selectedTrackForQuality.file_path}\n\nClick to reveal in file browser`}
+                        >
                           {selectedTrackForQuality.file_path}
-                        </span>
+                        </button>
                       </>}
                     </div>
                   </div>
@@ -1820,7 +1832,6 @@ export function MusicView({
         const bitrateKbps = selectedTrackForQuality.bitrate || 0
         const isLossy = !selectedTrackForQuality.is_lossless
         const isHighLossy = isLossy && bitrateKbps >= 256
-        const tierLabel = isHighLossy ? 'High' : tier ? tier.charAt(0).toUpperCase() + tier.slice(1) : 'Unknown'
         const tierDescription = tier === 'ultra' ? 'Hi-Res Lossless' :
                                 tier === 'high' ? 'CD-Quality Lossless' :
                                 isHighLossy ? 'High Bitrate Lossy' :
@@ -1854,142 +1865,164 @@ export function MusicView({
         }
         const issueText = getIssueText()
 
+        const scoreColor = getScoreColor(tierScore)
+        const radius = 58
+        const stroke = 6
+        const cx = 68
+        const cy = 66
+        const circumference = Math.PI * radius
+        const scoreOffset = circumference - (circumference * tierScore / 100)
+
         return createPortal(
           <div
             className={`fixed inset-0 bg-black/70 flex justify-center z-200 transition-opacity duration-300 ${
-              isMobile ? 'items-end' : 'items-center p-6'
+              isMobile ? 'items-end' : 'items-center p-6 pt-[54px]'
             }`}
             onClick={() => setSelectedTrackForQuality(null)}
           >
             <div
-              className={`bg-card overflow-hidden shadow-2xl ${
+              className={`bg-card overflow-hidden shadow-2xl relative ${
                 isMobile
                   ? 'w-full h-[85vh] rounded-t-[2rem] border border-border border-b-0 animate-slide-up flex flex-col'
-                  : 'rounded-xl w-full max-w-lg border border-border'
+                  : 'rounded-xl w-full max-w-3xl border border-border'
               }`}
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Header — matches MediaDetails pattern */}
-              <div className="flex gap-4 p-4 border-b border-border/30 bg-card rounded-t-xl">
-                {/* Title & Info */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h2 className="text-title font-medium truncate">{selectedTrackForQuality.title}</h2>
-                      {(selectedTrackForQuality.artist_name || selectedTrackForQuality.album_title) && (
-                        <p className="text-label text-muted-foreground truncate">
-                          {[selectedTrackForQuality.artist_name, selectedTrackForQuality.album_title].filter(Boolean).join(' · ')}
-                        </p>
-                      )}
+              {/* Close button */}
+              {!isMobile && (
+                <button
+                  onClick={() => setSelectedTrackForQuality(null)}
+                  className="absolute top-1.5 right-1.5 z-20 w-7 h-7 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+
+              {/* Scrollable content */}
+              <div className={`flex-1 overflow-y-auto ${isMobile ? '' : 'px-5 pt-4 pb-3'} space-y-4`}>
+                {/* Header — album art + title + stats + actions | gauge */}
+                {!isMobile && (
+                  <div className="flex gap-4 relative z-[1]">
+                    {/* Album art */}
+                    {selectedTrackForQuality.album_thumb_url && (
+                      <div className="shrink-0 w-32 aspect-square rounded-lg overflow-hidden shadow-lg shadow-black/30 relative">
+                        <img src={selectedTrackForQuality.album_thumb_url} alt="" className="w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />
+                        {(tier === 'low') && (
+                          <div className="absolute bottom-0 left-0 z-10 bg-destructive text-white text-caption font-semibold px-1.5 py-0.5 rounded-tr-lg flex items-center gap-1">
+                            <CircleFadingArrowUp className="w-3 h-3" />
+                            Upgrade
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0 flex flex-col pr-12">
+                      <div className="flex gap-4">
+                        <div className="flex-1 min-w-0">
+                          <h2 className="text-h3 font-semibold leading-tight tracking-tight">{selectedTrackForQuality.title}</h2>
+                          {(selectedTrackForQuality.artist_name || selectedTrackForQuality.album_title) && (
+                            <p className="text-label text-muted-foreground mt-1 font-medium truncate">
+                              {[selectedTrackForQuality.artist_name, selectedTrackForQuality.album_title].filter(Boolean).join(' · ')}
+                            </p>
+                          )}
+                          <div className="flex flex-wrap items-center gap-2 text-label text-muted-foreground mt-2">
+                            <span>{tierDescription}</span>
+                            {selectedTrackForQuality.bitrate && (
+                              <><span className="mx-0.5">·</span><span>{Math.round(selectedTrackForQuality.bitrate)} kbps</span></>
+                            )}
+                            {selectedTrackForQuality.codec && (
+                              <><span className="mx-0.5">·</span><span>{selectedTrackForQuality.codec.toUpperCase()}</span></>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 mt-2">
+                            {(tier === 'low') && (
+                              <AddToWishlistButton
+                                mediaType="track"
+                                title={selectedTrackForQuality.title}
+                                artistName={selectedTrackForQuality.artist_name}
+                                albumTitle={selectedTrackForQuality.album_title}
+                                reason="upgrade"
+                              />
+                            )}
+                            <button onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(selectedTrackForQuality.title) }} className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors" title="Copy title">
+                              <Copy className="w-5 h-5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Score indicator — ring on mobile, arc on desktop */}
+                        {isMobile ? (
+                          <div className="shrink-0 self-center relative" style={{ width: 64, height: 64 }}>
+                            <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90">
+                              <circle cx="32" cy="32" r={26} fill="none" stroke="hsl(var(--muted) / 0.3)" strokeWidth={3.5} />
+                              <circle cx="32" cy="32" r={26} fill="none" stroke={scoreColor} strokeWidth={3.5} strokeLinecap="round" strokeDasharray={`${2 * Math.PI * 26}`} strokeDashoffset={2 * Math.PI * 26 - (2 * Math.PI * 26 * tierScore / 100)} className="transition-[stroke-dashoffset] duration-700 ease-out" />
+                            </svg>
+                            <div className="absolute inset-0 flex items-center justify-center">
+                              <span className="text-title font-semibold tabular-nums leading-none">{tierScore}</span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="shrink-0 flex flex-col items-center">
+                            <div className="relative" style={{ width: 140, height: 84 }}>
+                              <svg viewBox="0 0 136 84" className="w-full h-full">
+                                <path d={`M ${cx - radius} ${cy} A ${radius} ${radius} 0 0 1 ${cx + radius} ${cy}`} fill="none" stroke="hsl(var(--muted) / 0.4)" strokeWidth={stroke} strokeLinecap="round" />
+                                <path d={`M ${cx - radius} ${cy} A ${radius} ${radius} 0 0 1 ${cx + radius} ${cy}`} fill="none" stroke={scoreColor} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${circumference}`} strokeDashoffset={scoreOffset} className="transition-[stroke-dashoffset] duration-700 ease-out" />
+                              </svg>
+                              <div className="absolute left-0 right-0 flex items-end justify-center" style={{ bottom: `${84 - 66}px` }}>
+                                <span className="font-semibold tabular-nums leading-none" style={{ fontSize: '36px' }}>{tierScore}</span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {(tier === 'low' || tier === 'medium') && (
-                        <AddToWishlistButton
-                          mediaType="track"
-                          title={selectedTrackForQuality.title}
-                          artistName={selectedTrackForQuality.artist_name}
-                          albumTitle={selectedTrackForQuality.album_title}
-                          reason="upgrade"
-                          compact
-                        />
-                      )}
-                      {(tier === 'low' || tier === 'medium') && (
-                        <button
-                          onClick={() => setSelectedTrackForQuality(null)}
-                          className="p-1 text-muted-foreground hover:text-foreground transition-colors"
-                          title="Hide from completeness"
-                        >
-                          <EyeOff className="w-4 h-4" />
-                        </button>
-                      )}
+                  </div>
+                )}
+
+                {/* Issue text */}
+                {issueText && (
+                  <div className="text-label text-amber-500">{issueText}</div>
+                )}
+
+                {/* Audio Specs */}
+                <div>
+                  <h3 className="text-caption font-semibold text-muted-foreground mb-2">Audio specs</h3>
+                  <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-label">
+                    <span className="text-muted-foreground">Codec</span>
+                    <span className="font-medium">{selectedTrackForQuality.codec || 'Unknown'}</span>
+                    {selectedTrackForQuality.bitrate && <>
+                      <span className="text-muted-foreground">Bitrate</span>
+                      <span className="font-medium flex items-center gap-1.5">
+                        {Math.round(selectedTrackForQuality.bitrate)} kbps
+                        {bitrateLow && <span className="inline-block w-2 h-2 rounded-full bg-destructive" title="Below quality threshold" />}
+                      </span>
+                    </>}
+                    {selectedTrackForQuality.sample_rate && <>
+                      <span className="text-muted-foreground">Sample rate</span>
+                      <span className="font-medium">{(selectedTrackForQuality.sample_rate / 1000).toFixed(1)} kHz</span>
+                    </>}
+                    {selectedTrackForQuality.bit_depth && <>
+                      <span className="text-muted-foreground">Bit depth</span>
+                      <span className="font-medium">{selectedTrackForQuality.bit_depth}-bit</span>
+                    </>}
+                  </div>
+                </div>
+
+                {/* File Information */}
+                {selectedTrackForQuality.file_path && (
+                  <div>
+                    <h3 className="text-caption font-semibold text-muted-foreground mb-2">File information</h3>
+                    <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-label">
+                      <span className="text-muted-foreground">Path</span>
                       <button
-                        onClick={() => setSelectedTrackForQuality(null)}
-                        className="text-muted-foreground hover:text-foreground p-1"
+                        onClick={() => window.electronAPI.showInFolder(selectedTrackForQuality.file_path!)}
+                        className="font-mono text-caption truncate text-left text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        title={`${selectedTrackForQuality.file_path}\n\nClick to reveal in file browser`}
                       >
-                        <X className="w-5 h-5" />
+                        {selectedTrackForQuality.file_path}
                       </button>
                     </div>
                   </div>
-                </div>
-              </div>
-
-              {/* Content */}
-              <div className="p-4 space-y-4">
-                {/* Quality Score Card */}
-                <div className="rounded-lg p-3">
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-4 bg-muted/30 -ml-3 -mt-3 -mb-3 px-4 py-3 rounded-l-lg">
-                      <div className="text-center">
-                        <div className="text-h2 font-semibold">{tierLabel}</div>
-                        <div className="text-caption font-medium text-muted-foreground">{tierDescription}</div>
-                      </div>
-                      <div className="h-10 w-px bg-border" />
-                      <div className="text-center">
-                        <div className="text-h2 font-semibold">{tierScore}</div>
-                        <div className="text-caption font-medium text-muted-foreground">Score</div>
-                      </div>
-                    </div>
-
-                    {/* Quality Bar + Premium Badges */}
-                    <div className="flex-1 flex items-center gap-4">
-                      <div className="flex-1">
-                        <div className="flex items-baseline gap-1.5">
-                          <span className="text-label text-muted-foreground">Quality</span>
-                          <span className="text-label font-medium tabular-nums">{tierScore}</span>
-                        </div>
-                        <div className="h-1 bg-muted rounded-full overflow-hidden mt-1">
-                          <div className="h-full bg-primary transition-[width]" style={{ width: `${tierScore}%` }} />
-                        </div>
-                        <div className="text-label text-muted-foreground mt-0.5">
-                          {selectedTrackForQuality.is_lossless
-                            ? `${selectedTrackForQuality.bit_depth || 16}-bit / ${((selectedTrackForQuality.sample_rate || 44100) / 1000).toFixed(1)} kHz`
-                            : `${Math.round(selectedTrackForQuality.bitrate || 0)} kbps`
-                          } · Target: {tier === 'ultra' ? '24-bit+ / 96+ kHz'
-                            : tier === 'high' ? '16-bit+ / 44.1+ kHz'
-                            : isHighLossy ? '256+ kbps'
-                            : tier === 'medium' ? '192-256 kbps'
-                            : '160+ kbps'}
-                        </div>
-                      </div>
-                      {(selectedTrackForQuality.bit_depth ?? 0) >= 24 && (
-                        <span className="px-2 py-0.5 text-caption font-medium rounded bg-muted text-muted-foreground">Hi-Res</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Issue text */}
-                  {issueText && (
-                    <div className="mt-3 pt-3 border-t border-border">
-                      <div className="text-label text-muted-foreground">{issueText}</div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Technical Specs */}
-                <div className="rounded-lg p-3">
-                  <h3 className="text-caption font-semibold text-muted-foreground mb-2">Audio Specs</h3>
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-label">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Codec</span>
-                      <span className="font-medium">{selectedTrackForQuality.codec || 'Unknown'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Bitrate</span>
-                      <span className="font-medium flex items-center">
-                        {selectedTrackForQuality.bitrate ? `${Math.round(selectedTrackForQuality.bitrate)} kbps` : 'N/A'}
-                        {bitrateLow && <span className="inline-block w-2 h-2 rounded-full bg-destructive ml-1.5" title="Below quality threshold" />}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Sample Rate</span>
-                      <span className="font-medium">{selectedTrackForQuality.sample_rate ? `${(selectedTrackForQuality.sample_rate / 1000).toFixed(1)} kHz` : 'N/A'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Bit Depth</span>
-                      <span className="font-medium">{selectedTrackForQuality.bit_depth ? `${selectedTrackForQuality.bit_depth}-bit` : 'N/A'}</span>
-                    </div>
-                  </div>
-                </div>
+                )}
               </div>
             </div>
           </div>,

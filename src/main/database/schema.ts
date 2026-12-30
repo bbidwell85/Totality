@@ -825,6 +825,27 @@ CREATE TABLE IF NOT EXISTS quality_snapshots (
 
 CREATE INDEX IF NOT EXISTS idx_quality_snapshots_lookup ON quality_snapshots(source_id, snapshot_type, created_at DESC);
 
+-- ============================================================================
+-- MEDIA ISSUES (items with problems detected during scans)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS media_issues (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_id TEXT NOT NULL DEFAULT '',
+  library_id TEXT NOT NULL DEFAULT '',
+  provider_item_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  series_title TEXT,
+  season_number INTEGER,
+  episode_number INTEGER,
+  file_path TEXT,
+  issue_type TEXT NOT NULL CHECK(issue_type IN ('missing_audio', 'missing_video', 'no_media')),
+  details TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_media_issues_source ON media_issues(source_id, library_id);
+
 -- Create triggers for automatic updated_at timestamps
 CREATE TRIGGER IF NOT EXISTS update_media_items_timestamp
 AFTER UPDATE ON media_items

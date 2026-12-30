@@ -103,6 +103,7 @@ export const RPC_CHANNEL_MAP: Record<string, string> = {
   // Quality
   qualityAnalyzeAll: 'quality:analyzeAll',
   qualityGetDistribution: 'quality:getDistribution',
+  qualityGetResolutionBreakdown: 'quality:getResolutionBreakdown',
   qualityGetSnapshots: 'quality:getSnapshots',
   qualityGetRecommendedFormat: 'quality:getRecommendedFormat',
 
@@ -304,6 +305,10 @@ export const RPC_CHANNEL_MAP: Record<string, string> = {
   webAccessGetStatus: 'webAccess:getStatus',
   webAccessStart: 'webAccess:start',
   webAccessStop: 'webAccess:stop',
+
+  // Media Issues
+  getMediaIssues: 'media:getIssues',
+  getMediaIssueCount: 'media:getIssueCount',
 
   // Barcode
   barcodeLookup: 'barcode:lookup',

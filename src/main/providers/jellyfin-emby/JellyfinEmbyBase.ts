@@ -40,7 +40,7 @@ import type {
   ScanOptions,
   SourceConfig,
 } from '../base/MediaProvider'
-import type { MediaItem, MediaItemVersion, AudioTrack, SubtitleTrack, MusicArtist, MusicAlbum, MusicTrack } from '../../types/database'
+import type { MediaItem, MediaItemVersion, AudioTrack, SubtitleTrack, MusicArtist, MusicAlbum, MusicTrack, MediaIssue } from '../../types/database'
 import {
   isLosslessCodec,
   isHiRes,
@@ -226,10 +226,19 @@ export abstract class JellyfinEmbyBase implements MediaProvider {
   protected scanCancelled = false
   protected musicScanCancelled = false
 
+  // Collect media issues detected during scans
+  protected scanIssues: MediaIssue[] = []
+
   cancelScan(): void { this.scanCancelled = true }
   cancelMusicScan(): void { this.musicScanCancelled = true }
   isScanCancelled(): boolean { return this.scanCancelled }
   isMusicScanCancelled(): boolean { return this.musicScanCancelled }
+
+  getAndClearScanIssues(): MediaIssue[] {
+    const issues = this.scanIssues
+    this.scanIssues = []
+    return issues
+  }
 
   // Subclasses must define their auth header name
   protected abstract authHeaderName: string
@@ -737,6 +746,7 @@ export abstract class JellyfinEmbyBase implements MediaProvider {
 
   async scanLibrary(libraryId: string, options?: ScanOptions): Promise<ScanResult> {
     this.scanCancelled = false
+    this.scanIssues = []
     const { onProgress, sinceTimestamp, forceFullScan } = options || {}
     const isIncremental = !!sinceTimestamp && !forceFullScan
 
@@ -1193,13 +1203,15 @@ export abstract class JellyfinEmbyBase implements MediaProvider {
 
       result.success = true
       result.durationMs = Date.now() - startTime
+      result.mediaIssues = this.getAndClearScanIssues()
 
-      console.log(`[${this.providerType}Provider ${this.sourceId}] Scan complete: ${result.itemsScanned} scanned, ${result.itemsAdded} added, ${result.itemsRemoved} removed, ${result.errors.length} errors (${(result.durationMs / 1000).toFixed(1)}s)`)
+      console.log(`[${this.providerType}Provider ${this.sourceId}] Scan complete: ${result.itemsScanned} scanned, ${result.itemsAdded} added, ${result.itemsRemoved} removed, ${result.errors.length} errors, ${result.mediaIssues.length} issues (${(result.durationMs / 1000).toFixed(1)}s)`)
 
       return result
     } catch (error: unknown) {
       result.errors.push(getErrorMessage(error))
       result.durationMs = Date.now() - startTime
+      result.mediaIssues = this.getAndClearScanIssues()
       console.error(`[${this.providerType}Provider ${this.sourceId}] Scan failed after ${(result.durationMs / 1000).toFixed(1)}s: ${getErrorMessage(error)}`)
       return result
     }
@@ -1361,7 +1373,20 @@ export abstract class JellyfinEmbyBase implements MediaProvider {
 
   protected async convertToMediaItem(item: JellyfinMediaItem): Promise<{ mediaItem: MediaItem; versions: Omit<MediaItemVersion, 'id' | 'media_item_id'>[] } | null> {
     const allSources = item.MediaSources || []
-    if (allSources.length === 0) return null
+    if (allSources.length === 0) {
+      this.scanIssues.push({
+        source_id: this.sourceId || '',
+        library_id: '',
+        provider_item_id: item.Id,
+        title: item.Name || 'Unknown',
+        series_title: item.SeriesName,
+        season_number: item.ParentIndexNumber,
+        episode_number: item.IndexNumber,
+        issue_type: 'no_media',
+        details: JSON.stringify({ reason: 'No media sources found' }),
+      })
+      return null
+    }
 
     // Build version data for each MediaSource entry
     type VersionData = Omit<MediaItemVersion, 'id' | 'media_item_id'>
@@ -1372,7 +1397,24 @@ export abstract class JellyfinEmbyBase implements MediaProvider {
       const audioStreams = mediaSource.MediaStreams?.filter(s => s.Type === 'Audio') || []
       const subtitleStreams = mediaSource.MediaStreams?.filter(s => s.Type === 'Subtitle') || []
 
-      if (!videoStream || audioStreams.length === 0) continue
+      if (!videoStream || audioStreams.length === 0) {
+        this.scanIssues.push({
+          source_id: this.sourceId || '',
+          library_id: '',
+          provider_item_id: item.Id,
+          title: item.Name || 'Unknown',
+          series_title: item.SeriesName,
+          season_number: item.ParentIndexNumber,
+          episode_number: item.IndexNumber,
+          file_path: mediaSource.Path,
+          issue_type: !videoStream ? 'missing_video' : 'missing_audio',
+          details: JSON.stringify({
+            reason: !videoStream ? 'No video stream found' : 'No audio streams found',
+            file: mediaSource.Path,
+          }),
+        })
+        continue
+      }
 
       // Build audio tracks array with normalized values
       // Note: Jellyfin returns BitRate in bps

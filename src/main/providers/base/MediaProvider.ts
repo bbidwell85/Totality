@@ -7,7 +7,9 @@
 
 // Import and re-export shared IPC types
 import type { ConnectionTestResult } from '../../types/ipc'
+import type { MediaIssue } from '../../types/database'
 export type { ConnectionTestResult }
+export type { MediaIssue }
 
 // Provider types supported by the application
 export type ProviderType = 'plex' | 'jellyfin' | 'emby' | 'kodi' | 'kodi-local' | 'kodi-mysql' | 'local' | 'mediamonkey'
@@ -241,6 +243,7 @@ export interface ScanResult {
   errors: string[]
   durationMs: number
   cancelled?: boolean
+  mediaIssues?: MediaIssue[]
 }
 
 // Source configuration stored in database

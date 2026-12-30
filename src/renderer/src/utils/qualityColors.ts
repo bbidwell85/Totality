@@ -30,6 +30,21 @@ export function getResolutionColors(qualityTier: string): string {
   }
 }
 
+/** Returns a human-readable label for a quality score (0-100). */
+export function getScoreLabel(score: number): string {
+  if (score >= 90) return 'Excellent'
+  if (score >= 75) return 'Good'
+  if (score >= 50) return 'Fair'
+  return 'Needs upgrade'
+}
+
+/** Returns an HSL color string for a quality score (0-100). */
+export function getScoreColor(score: number): string {
+  if (score >= 75) return 'hsl(var(--primary))'
+  if (score >= 50) return 'hsl(45 93% 47%)'
+  return 'hsl(0 84% 60%)'
+}
+
 /** Returns a human-readable label for a music quality tier. */
 export function getMusicTierLabel(tier: string, isHighLossy?: boolean): string {
   switch (tier) {

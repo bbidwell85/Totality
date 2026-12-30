@@ -56,6 +56,11 @@ export function registerSourceHandlers(): void {
     await shell.openExternal(validUrl)
   })
 
+  ipcMain.handle('app:showInFolder', async (_event, filePath: unknown) => {
+    const validPath = validateInput(FilePathSchema, filePath, 'app:showInFolder')
+    shell.showItemInFolder(validPath)
+  })
+
   // ============================================================================
   // SOURCE CRUD
   // ============================================================================
