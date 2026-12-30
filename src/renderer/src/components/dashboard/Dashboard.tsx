@@ -19,7 +19,7 @@ import {
 } from '../../utils/dismissEvents'
 import { applyCollectionFilters, applySeriesFilters, applyArtistFilters } from '../../utils/completenessFilters'
 import { AnimatedNumber } from '../ui/AnimatedNumber'
-import { UpgradeSankey } from './pipeline'
+import { UpgradeSankey, usePipelineData } from './pipeline'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Input, Select } from '../ui/Input'
@@ -92,6 +92,7 @@ export function Dashboard({
 }: DashboardProps) {
   const { sources, activeSourceId } = useSources()
   const { addToast } = useToast()
+  const pipelineData = usePipelineData(activeSourceId || undefined)
   const [movieUpgrades, setMovieUpgrades] = useState<MediaItem[]>([])
   const [tvUpgrades, setTvUpgrades] = useState<MediaItem[]>([])
   const [musicUpgrades, setMusicUpgrades] = useState<MusicAlbumUpgrade[]>([])
@@ -99,7 +100,6 @@ export function Dashboard({
   const [series, setSeries] = useState<SeriesCompletenessData[]>([])
   const [artists, setArtists] = useState<ArtistCompletenessData[]>([])
   const [duplicateCount, setDuplicateCount] = useState(0)
-  const [wishlistCounts, setWishlistCounts] = useState<{ missing: number; upgrade: number; active: number; completed: number; total: number }>({ missing: 0, upgrade: 0, active: 0, completed: 0, total: 0 })
   const [_recentlyUpgraded, setRecentlyUpgraded] = useState<Array<{
     id: number; title: string; year: number | null; type: string
     poster_url: string | null; quality_tier: string
@@ -393,7 +393,6 @@ export function Dashboard({
         window.electronAPI.collectionsGetStats(sourceId),
         window.electronAPI.seriesGetStats(sourceId),
         window.electronAPI.qualityGetDistribution(sourceId),
-        window.electronAPI.wishlistGetCountsByReason(),
         window.electronAPI.qualityGetSnapshots(undefined, snapshotType),
         window.electronAPI.getMediaIssues(sourceId),
       ])
@@ -410,9 +409,8 @@ export function Dashboard({
       setCollectionStatsData(val(tier3[4], null) as typeof _collectionStatsData)
       setSeriesStatsData(val(tier3[5], null) as typeof _seriesStatsData)
       setQualityDistribution(val(tier3[6], null) as typeof qualityDistribution)
-      setWishlistCounts(val(tier3[7], { missing: 0, upgrade: 0, active: 0, completed: 0, total: 0 }) as typeof wishlistCounts)
-      setQualitySnapshots(val(tier3[8], []) as typeof qualitySnapshots)
-      setMediaIssues(val(tier3[9], []) as typeof mediaIssues)
+      setQualitySnapshots(val(tier3[7], []) as typeof qualitySnapshots)
+      setMediaIssues(val(tier3[8], []) as typeof mediaIssues)
 
       // If most IPC calls failed, show connection error instead of misleading "all caught up"
       if (failCount >= 5) {
@@ -1436,6 +1434,7 @@ export function Dashboard({
               sourceId={activeSourceId || undefined}
               expanded
               filter={sankeyExpanded}
+              model={pipelineData.model}
             />
           </div>
         </div>
@@ -1493,6 +1492,7 @@ export function Dashboard({
               <UpgradeSankey
                 sourceId={activeSourceId || undefined}
                 filter="upgrade"
+                model={pipelineData.model}
               />
             </div>
 
@@ -1514,6 +1514,7 @@ export function Dashboard({
               <UpgradeSankey
                 sourceId={activeSourceId || undefined}
                 filter="missing"
+                model={pipelineData.model}
               />
             </div>
           </div>

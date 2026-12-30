@@ -1,5 +1,6 @@
 import { getDatabase } from '../database/getDatabase'
 import { getLoggingService } from './LoggingService'
+import { calculateAudioTierScore as sharedAudioScore } from '../../shared/audioScoring'
 import type { MediaItem, MediaItemVersion, QualityScore, MusicAlbum, MusicTrack, MusicQualityScore, MusicQualityTier, AudioTrack } from '../types/database'
 
 /**
@@ -371,28 +372,7 @@ export class QualityAnalyzer {
     bestAudio: { codec: string; channels: number; bitrate: number; hasObjectAudio: boolean },
     tier: QualityTier
   ): number {
-    // Object audio = perfect
-    if (bestAudio.hasObjectAudio) return 100
-    // Lossless = perfect
-    if (this.isLosslessAudio(bestAudio.codec)) return 100
-
-    if (bestAudio.bitrate <= 0) return 0
-
-    // Normalize bitrate to 6-channel equivalent so stereo tracks score fairly.
-    // Thresholds are calibrated for 5.1 (6ch). A stereo track at 224 kbps
-    // has the same per-channel quality as a 5.1 track at 672 kbps.
-    const channels = Math.max(bestAudio.channels || 2, 1)
-    const referenceChannels = 6
-    const effectiveBitrate = bestAudio.bitrate * (referenceChannels / channels)
-
-    const { medium, high } = this.audioThresholds[tier]
-    if (medium <= 0) return effectiveBitrate > 0 ? 50 : 0
-    if (high <= medium) return effectiveBitrate >= medium ? 100 : Math.round((effectiveBitrate / medium) * 50)
-    if (effectiveBitrate >= high) return 100
-    if (effectiveBitrate < medium) {
-      return Math.round((effectiveBitrate / medium) * 50)
-    }
-    return 50 + Math.round(((effectiveBitrate - medium) / (high - medium)) * 49)
+    return sharedAudioScore(bestAudio, this.audioThresholds[tier])
   }
 
   /**

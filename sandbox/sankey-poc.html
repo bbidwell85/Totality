@@ -3,568 +3,338 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Library pipeline</title>
+<title>Totality — Library Pipeline</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   :root {
-    --bg: #1c1d24; --panel: #282a33; --line: #40434f;
-    --text: #f3f4f6; --muted: #9ca3af; --accent: #60a5fa;
+    --bg: #0e0e10; --card: #18181b; --border: #2a2a2f;
+    --text: #f3f4f6; --muted: #9ca3af;
   }
   body {
     background: var(--bg); color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     display: flex; flex-direction: column; align-items: center;
-    min-height: 100vh; padding: 40px 20px;
+    min-height: 100vh; padding: 32px 24px;
   }
-  h1 { font-size: 24px; font-weight: 500; margin-bottom: 4px; letter-spacing: -0.02em; }
-  .subtitle { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
-  .instructions {
-    font-size: 12px; color: var(--muted); margin-bottom: 24px; text-align: center;
-    max-width: 600px; line-height: 1.6;
-  }
-  code { background: var(--panel); padding: 2px 6px; border-radius: 4px; color: var(--text); font-size: 11px; }
-  button { font-family: inherit; }
-  .wrap { width: 100%; max-width: 1100px; }
+  .page-title { font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: -0.002em; margin-bottom: 24px; }
 
-  /* File loading */
-  #drop-zone {
-    display: block; width: 100%; border: 2px dashed var(--line); border-radius: 12px; padding: 40px;
-    text-align: center; color: var(--muted); cursor: pointer; margin-bottom: 24px;
-    background: none; font-size: 14px; transition: border-color 0.2s, color 0.2s;
-  }
-  #drop-zone:hover, #drop-zone:focus-visible, body.dragover #drop-zone { border-color: var(--accent); color: var(--text); outline: none; }
-  body.dragover { outline: 2px dashed var(--accent); outline-offset: -8px; }
-  #file-bar {
-    display: none; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap;
-    font-size: 12px; color: var(--muted); margin-bottom: 16px;
-  }
-  .btn {
-    padding: 5px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
-    color: var(--muted); font-size: 11px; cursor: pointer; transition: border-color 0.15s, color 0.15s;
-  }
-  .btn:hover, .btn:focus-visible { border-color: var(--accent); color: var(--text); outline: none; }
-  .btn[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
-  .btn .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; opacity: 0.4; }
-  .btn[aria-pressed="true"] .dot { opacity: 1; }
+  /* Cards */
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: 100%; max-width: 1200px; margin-bottom: 16px; }
+  .card { background: var(--card); border-radius: 16px; padding: 20px; }
+  .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .card-label { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .card-link { font-size: 13px; color: var(--muted); text-decoration: none; cursor: pointer; }
+  .card-link:hover { color: var(--text); }
 
-  /* Banners */
-  .banner { display: none; border-radius: 10px; padding: 10px 14px; font-size: 12px; line-height: 1.6; margin-bottom: 16px; }
-  .banner.visible { display: block; }
-  .banner.error { background: hsl(0 50% 20%); border: 1px solid hsl(0 60% 40%); color: hsl(0 90% 88%); }
-  .banner.warn { background: hsl(40 40% 16%); border: 1px solid hsl(40 50% 35%); color: hsl(40 90% 85%); }
-  .banner ul { margin-left: 18px; }
+  /* Summary */
+  .summary-row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+  .summary-title { font-size: 15px; font-weight: 500; }
+  .summary-stats { font-size: 11px; color: var(--muted); }
+  .summary-stats .pct { font-size: 14px; font-weight: 600; color: var(--text); margin-left: 6px; }
+  .progress-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: #27272a; margin-bottom: 8px; }
+  .progress-bar span { display: block; min-width: 2px; }
+  .metrics-row { display: flex; justify-content: space-between; }
+  .metric { display: flex; align-items: center; gap: 6px; }
+  .metric-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .metric-value { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .metric-label { font-size: 11px; color: var(--muted); }
 
-  /* Pipeline sections */
-  .pipeline { display: none; margin-bottom: 28px; }
-  .pipeline.visible { display: block; }
-  .pipeline-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
-  .pipeline-head h2 { font-size: 16px; font-weight: 500; }
-  .pipeline-head .total { font-size: 12px; color: var(--muted); }
-  .metrics { display: flex; gap: 28px; flex-wrap: wrap; margin-bottom: 8px; }
-  .metric .value { font-size: 20px; font-weight: 500; }
-  .metric .label { font-size: 11px; color: var(--muted); margin-top: 2px; }
-  .progress { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--panel); margin-bottom: 4px; }
-  .progress span { display: block; min-width: 2px; }
-  .notes { font-size: 11px; color: var(--muted); line-height: 1.6; margin-top: 4px; }
-  .chart-scroll { width: 100%; overflow-x: auto; }
-  .chart { min-width: 720px; }
-  .empty-msg { color: var(--muted); text-align: center; padding: 28px 0; font-size: 13px; }
+  /* Expanded view */
+  .expanded { background: var(--card); border-radius: 16px; padding: 24px; width: 100%; max-width: 1200px; }
+  .expanded .card-header { margin-bottom: 16px; }
+  .tier-chips { display: flex; gap: 12px; margin-bottom: 8px; }
+  .tier-chip { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+  .tier-chip-dot { width: 5px; height: 5px; border-radius: 50%; }
 
   /* Chart */
-  .chart svg text { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
-  .chart .node, .chart .link { cursor: pointer; outline: none; }
-  .chart .node rect { transition: opacity 0.12s; }
-  .chart .node:focus-visible rect, .chart .node.selected rect { stroke: #fff; stroke-width: 2px; }
-  .chart .link { transition: opacity 0.12s; }
-  .chart .link:focus-visible, .chart .link.selected { opacity: 0.95 !important; }
+  .chart-wrap { width: 100%; display: flex; align-items: center; justify-content: center; min-height: 400px; }
+  .chart { width: 100%; }
+  .chart svg { display: block; }
+  .chart svg text { paint-order: stroke; stroke-linejoin: round; }
 
   /* Tooltip */
   .tooltip {
-    position: fixed; background: var(--panel); border: 1px solid var(--line);
-    border-radius: 10px; padding: 10px 14px; font-size: 12px;
+    position: fixed; background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 10px 14px; font-size: 12px;
     pointer-events: none; opacity: 0; transition: opacity 0.12s;
-    z-index: 10; box-shadow: 0 8px 32px rgba(0,0,0,0.6); max-width: 300px;
+    z-index: 10; box-shadow: 0 8px 32px rgba(0,0,0,0.5); max-width: 300px;
   }
   .tooltip.visible { opacity: 1; }
   .tooltip .t { font-weight: 500; margin-bottom: 4px; font-size: 13px; }
   .tooltip .d { color: var(--muted); white-space: pre-line; line-height: 1.5; font-size: 11px; }
-
-  /* Detail panel */
-  #detail-panel {
-    display: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-    margin-top: 4px; overflow: hidden;
-  }
-  #detail-panel.visible { display: block; }
-  .detail-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-  .detail-header h3 { font-size: 14px; font-weight: 500; }
-  .detail-header .meta { font-size: 11px; color: var(--muted); }
-  .detail-close { background: none; border: none; color: var(--muted); cursor: pointer; padding: 4px; font-size: 18px; line-height: 1; }
-  .detail-close:hover, .detail-close:focus-visible { color: var(--text); }
-  .detail-search {
-    width: 100%; padding: 8px 16px; background: transparent; border: none;
-    border-bottom: 1px solid var(--line); color: var(--text); font-size: 12px; font-family: inherit; outline: none;
-  }
-  .detail-search::placeholder { color: var(--muted); }
-  .detail-list { max-height: 340px; overflow-y: auto; padding: 8px 0; }
-  .detail-item { display: flex; align-items: center; gap: 10px; padding: 6px 16px; font-size: 12px; }
-  .detail-item:hover { background: var(--bg); }
-  .detail-item .poster { width: 28px; height: 42px; object-fit: cover; border-radius: 3px; flex-shrink: 0; background: var(--line); }
-  .detail-item .info { flex: 1; min-width: 0; }
-  .detail-item .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .detail-item .sub { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .detail-empty { padding: 24px 16px; text-align: center; color: var(--muted); font-size: 12px; }
 </style>
 </head>
 <body>
 
-<h1>Library pipeline</h1>
-<p class="subtitle">Track quality upgrades and missing content through your wishlist</p>
-<p class="instructions" id="instructions">
-  Export from Totality DevTools:
-  <code>window.electronAPI.qualityExportSankeyData()</code>
-  then drag the JSON anywhere on this page.
-</p>
+<div class="page-title">Totality</div>
 
-<div class="wrap">
-  <button id="drop-zone" type="button">Drop sankey-data.json here or click to browse</button>
-  <input id="file-input" type="file" accept=".json,application/json" hidden>
-
-  <div id="file-bar">
-    <span id="file-info"></span>
-    <button class="btn" type="button" id="toggle-upgrade" aria-pressed="true"><span class="dot" style="background:hsl(213 85% 62%)"></span>Quality upgrades</button>
-    <button class="btn" type="button" id="toggle-missing" aria-pressed="true"><span class="dot" style="background:hsl(280 45% 65%)"></span>Missing content</button>
-    <button class="btn" type="button" id="load-another">Load another file</button>
+<!-- Compact cards -->
+<div class="cards">
+  <div class="card" id="card-upgrade">
+    <div class="card-header">
+      <span class="card-label">Quality upgrades</span>
+      <span class="card-link">View details ↗</span>
+    </div>
+    <div id="summary-upgrade"></div>
   </div>
-
-  <div class="banner error" id="error-banner" role="alert"></div>
-  <div class="banner warn" id="warn-banner" role="status"></div>
-
-  <section class="pipeline" id="pipeline-upgrade" aria-labelledby="h-upgrade">
-    <div class="pipeline-head"><h2 id="h-upgrade">Quality upgrades</h2><span class="total"></span></div>
-    <div class="metrics"></div><div class="progress"></div><div class="notes"></div>
-    <div class="chart-scroll"><div class="chart"></div></div>
-  </section>
-
-  <section class="pipeline" id="pipeline-missing" aria-labelledby="h-missing">
-    <div class="pipeline-head"><h2 id="h-missing">Missing content</h2><span class="total"></span></div>
-    <div class="metrics"></div><div class="progress"></div><div class="notes"></div>
-    <div class="chart-scroll"><div class="chart"></div></div>
-  </section>
-
-  <div id="detail-panel"></div>
+  <div class="card" id="card-missing">
+    <div class="card-header">
+      <span class="card-label">Missing content</span>
+      <span class="card-link">View details ↗</span>
+    </div>
+    <div id="summary-missing"></div>
+  </div>
 </div>
+
+<!-- Expanded quality upgrades -->
+<div class="expanded" style="margin-bottom: 16px;">
+  <div class="card-header">
+    <span class="card-label">Quality upgrades</span>
+    <span class="card-link">Close ↙</span>
+  </div>
+  <div id="expanded-summary-upgrade"></div>
+  <div id="tier-chips-upgrade"></div>
+  <div class="chart-wrap"><div class="chart" id="chart-upgrade"></div></div>
+</div>
+
+<!-- Expanded missing content -->
+<div class="expanded">
+  <div class="card-header">
+    <span class="card-label">Missing content</span>
+    <span class="card-link">Close ↙</span>
+  </div>
+  <div id="expanded-summary-missing"></div>
+  <div id="tier-chips-missing"></div>
+  <div class="chart-wrap"><div class="chart" id="chart-missing"></div></div>
+</div>
+
 <div class="tooltip" id="tooltip"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3-sankey@0.12.3/dist/d3-sankey.min.js"></script>
 <script>
 // ============================================================================
-// CONSTANTS
+// COLORS — matching app's current palette
 // ============================================================================
 const TIER_ORDER = ['SD', '720p', '1080p', '4K']
+const MUSIC_TIER_ORDER = ['LOSSY_LOW', 'LOSSY_MID', 'LOSSY_HIGH', 'LOSSLESS', 'HI_RES']
 const TIER_COLORS = {
-  'SD': 'hsl(8 70% 62%)', '720p': 'hsl(38 80% 60%)', '1080p': 'hsl(190 60% 55%)', '4K': 'hsl(265 60% 72%)',
+  SD: 'hsl(345 50% 62%)', '720p': 'hsl(230 50% 68%)',
+  '1080p': 'hsl(190 60% 55%)', '4K': 'hsl(265 60% 72%)',
+  LOSSY_LOW: 'hsl(155 40% 52%)', LOSSY_MID: 'hsl(160 50% 50%)',
+  LOSSY_HIGH: 'hsl(165 55% 52%)', LOSSLESS: 'hsl(170 60% 55%)', HI_RES: 'hsl(175 65% 60%)',
 }
+const MUSIC_LABELS = { HI_RES: 'Hi-Res', LOSSLESS: 'Lossless', LOSSY_HIGH: 'High Lossy', LOSSY_MID: 'Mid Lossy', LOSSY_LOW: 'Low Lossy' }
 const C = {
-  unknownTier: 'hsl(220 8% 50%)',
-  idle: 'hsl(220 10% 58%)',       // not on wishlist
-  wishlist: 'hsl(213 85% 62%)',
-  done: 'hsl(145 60% 50%)',
-  collection: 'hsl(280 45% 65%)',
-  series: 'hsl(325 50% 65%)',
-  other: 'hsl(220 10% 72%)',
+  unknownTier: 'hsl(220 8% 50%)', idle: 'hsl(220 10% 58%)',
+  wishlist: 'hsl(213 85% 62%)', done: 'hsl(145 60% 50%)',
+  issues: 'hsl(38 85% 58%)',
+  collection: 'hsl(280 45% 65%)', series: 'hsl(325 50% 65%)', other: 'hsl(220 10% 72%)',
 }
-const DETAIL_LIMIT = 100
-
-// ============================================================================
-// STATE
-// ============================================================================
-let rawData = null
-let model = null                 // { upgrade, missing, warnings }
-let selection = null             // { pipeline, kind: 'node'|'link', id }
-let detailItems = []
-const visible = { upgrade: true, missing: true }
-const $ = id => document.getElementById(id)
-const tooltip = $('tooltip')
-
-// ============================================================================
-// SMALL HELPERS
-// ============================================================================
-const arr = v => Array.isArray(v) ? v : []
-const key = v => (v === null || v === undefined || v === '') ? null : String(v)
-const lower = v => String(v ?? '').trim().toLowerCase()
 const fmt = n => Number(n).toLocaleString()
-const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : (many || one + 's')}`
-function pct(part, whole) {
-  if (!(whole > 0) || !(part > 0)) return '0%'
-  const p = part / whole * 100
-  if (p < 1) return '<1%'
-  if (p > 99 && p < 100) return '>99%'
-  return Math.round(p) + '%'
-}
-function escapeHtml(str) {
-  const div = document.createElement('div')
-  div.textContent = String(str ?? '')
-  return div.innerHTML.replace(/"/g, '&quot;')
-}
-// Drop duplicates by key; items whose key is null are all kept.
-function uniqueBy(list, keyFn) {
-  const seen = new Set(), out = []
-  for (const item of list) {
-    const k = keyFn(item)
-    if (k !== null) { if (seen.has(k)) continue; seen.add(k) }
-    out.push(item)
-  }
-  return out
-}
-// Only http/https. Also repairs URLs where a second absolute URL was appended to a prefix.
-function safePosterUrl(url) {
-  if (!url || typeof url !== 'string') return null
-  const i = url.lastIndexOf('http')
-  if (i > 0) url = url.slice(i)
-  try {
-    const u = new URL(url)
-    return (u.protocol === 'http:' || u.protocol === 'https:') ? url : null
-  } catch { return null }
-}
+const pct = (p, w) => w > 0 ? Math.round(p / w * 100) : 0
 
 // ============================================================================
-// FILE HANDLING
+// MOCK DATA — realistic library for marketing
 // ============================================================================
-const fileInput = $('file-input')
-$('drop-zone').addEventListener('click', () => fileInput.click())
-$('load-another').addEventListener('click', () => fileInput.click())
-fileInput.addEventListener('change', () => { handleFile(fileInput.files[0]); fileInput.value = '' })
-
-// Accept a drop anywhere on the page (and stop the browser navigating to the file).
-let dragDepth = 0
-window.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; document.body.classList.add('dragover') })
-window.addEventListener('dragover', e => e.preventDefault())
-window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragover') } })
-window.addEventListener('drop', e => {
-  e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragover')
-  if (e.dataTransfer?.files?.length) handleFile(e.dataTransfer.files[0])
-})
-
-function showError(msg) {
-  const el = $('error-banner')
-  el.textContent = msg || ''
-  el.classList.toggle('visible', !!msg)
-}
-
-function handleFile(file) {
-  if (!file) return
-  const reader = new FileReader()
-  reader.onerror = () => showError(`Couldn't read ${file.name}.`)
-  reader.onload = () => {
-    let data
-    try { data = JSON.parse(reader.result) }
-    catch (err) { showError(`${file.name} isn't valid JSON: ${err.message}`); return }
-    if (!data || typeof data !== 'object' || Array.isArray(data)) {
-      showError(`${file.name} doesn't look like a Totality export (expected a JSON object).`); return
-    }
-    showError('')
-    rawData = data
-    selection = null
-    hideDetail()
-    $('drop-zone').style.display = 'none'
-    $('instructions').style.display = 'none'
-    $('file-bar').style.display = 'flex'
-    const when = data.exportedAt && !isNaN(new Date(data.exportedAt)) ? ` · exported ${new Date(data.exportedAt).toLocaleString()}` : ''
-    $('file-info').textContent = file.name + when
-    try { rebuild() }
-    catch (err) { console.error(err); showError(`The file loaded but the chart couldn't be drawn: ${err.message}`) }
-  }
-  reader.readAsText(file)
-}
-
-for (const name of ['upgrade', 'missing']) {
-  $('toggle-' + name).addEventListener('click', e => {
-    visible[name] = !visible[name]
-    e.currentTarget.setAttribute('aria-pressed', String(visible[name]))
-    if (selection && selection.pipeline === name && !visible[name]) hideDetail()
-    render()
-  })
-}
-
-// ============================================================================
-// GRAPH BUILDER — every item gets exactly one path, so node size = item count
-// ============================================================================
-function makeGraph() {
-  const nodes = new Map(), links = new Map()
-  return {
-    node(col, name, color, order, hint) {
-      const id = col + ':' + name
-      if (!nodes.has(id)) nodes.set(id, { id, col, name, color, order, hint })
-      return id
-    },
-    link(source, target, item, weight = 1) {
-      if (!(weight > 0)) return
-      const k = source + '>' + target
-      let l = links.get(k)
-      if (!l) { l = { id: k, source, target, value: 0, items: [] }; links.set(k, l) }
-      l.value += weight
-      if (item) l.items.push(item)
-    },
-    finish() {
-      const nodeList = [...nodes.values()].sort((a, b) => a.col - b.col || a.order - b.order)
-      const pos = new Map(nodeList.map((n, i) => [n.id, i]))
-      const linkList = [...links.values()].sort((a, b) => pos.get(a.source) - pos.get(b.source) || pos.get(a.target) - pos.get(b.target))
-      for (const n of nodeList) {
-        const mine = linkList.filter(l => n.col === 0 ? l.source === n.id : l.target === n.id)
-        n.count = mine.reduce((s, l) => s + l.value, 0)
-        n.items = mine.flatMap(l => l.items)
-      }
-      const total = nodeList.filter(n => n.col === 0).reduce((s, n) => s + n.count, 0)
-      const countOf = id => nodes.get(id)?.count || 0
-      return { nodes: nodeList, links: linkList, total, countOf }
-    },
-  }
-}
-
-// ============================================================================
-// DATA — QUALITY UPGRADES
-//   Started as (tier)  →  Status (not on wishlist / on wishlist / upgraded)  →  Upgraded to (tier)
-// ============================================================================
-function buildUpgrade(raw, warnings) {
-  const g = makeGraph()
-  const notes = []
-  const backlog = uniqueBy(arr(raw.upgrades), i => key(i.id))
-  const upgraded = uniqueBy(arr(raw.upgraded), i => key(i.id))
-  const wishlistRaw = arr(raw.upgradeWishlist).length ? arr(raw.upgradeWishlist) : arr(raw.wishlist)
-  const wishlist = uniqueBy(wishlistRaw, w => key(w.media_item_id) ?? (key(w.id) && 'entry:' + key(w.id)))
-
-  const unknownTiers = new Set()
-  const tierNode = (col, tier, prefix = '') => {
-    const t = key(tier) || 'Unknown tier'
-    let order = TIER_ORDER.indexOf(t)
-    if (order < 0) { unknownTiers.add(t); order = TIER_ORDER.length + [...unknownTiers].indexOf(t) }
-    return g.node(col, prefix + t, TIER_COLORS[t] || C.unknownTier, order)
-  }
-  const sIdle = () => g.node(1, 'Not on wishlist', C.idle, 0, 'Flagged for an upgrade, no action taken yet')
-  const sWish = () => g.node(1, 'On upgrade wishlist', C.wishlist, 1, 'Active upgrade wishlist entries')
-  const sDone = () => g.node(1, 'Upgraded', C.done, 2, 'Replaced with a higher-quality copy')
-
-  const backlogById = new Map(backlog.map(i => [key(i.id), i]))
-  const upgradedIds = new Set(upgraded.map(u => key(u.id)))
-  const wishedIds = new Set()
-  let offBacklog = 0, stale = 0
-
-  for (const w of wishlist) {
-    const id = key(w.media_item_id)
-    const match = id !== null ? backlogById.get(id) : null
-    if (match) {
-      wishedIds.add(id)
-      g.link(tierNode(0, match.quality_tier), sWish(), match)
-    } else if (id !== null && upgradedIds.has(id)) {
-      stale++   // already upgraded and no longer flagged — don't count it twice
-    } else {
-      offBacklog++
-      g.link(tierNode(0, w.current_quality_tier), sWish(), { ...w, quality_tier: w.current_quality_tier })
-    }
-  }
-  for (const item of backlog) {
-    if (!wishedIds.has(key(item.id))) g.link(tierNode(0, item.quality_tier), sIdle(), item)
-  }
-  let stillFlagged = 0
-  for (const u of upgraded) {
-    if (backlogById.has(key(u.id))) stillFlagged++
-    g.link(tierNode(0, u.previous_quality_tier), sDone(), u)
-    g.link(sDone(), tierNode(2, u.quality_tier, 'Now '), u)
-  }
-
-  if (offBacklog) notes.push(`${plural(offBacklog, 'wishlisted title')} ${offBacklog === 1 ? "isn't" : "aren't"} in the upgrade list; placed by the tier recorded on the wishlist.`)
-  if (stillFlagged) notes.push(`${plural(stillFlagged, 'upgraded title')} ${stillFlagged === 1 ? 'is' : 'are'} still flagged at the new tier, so ${stillFlagged === 1 ? 'it appears' : 'they appear'} once as upgraded and once as needing work.`)
-  if (stale) notes.push(`${plural(stale, 'wishlist entry', 'wishlist entries')} for already-upgraded titles left out.`)
-  if (unknownTiers.size) warnings.push(`Unrecognised quality tier${unknownTiers.size > 1 ? 's' : ''}: ${[...unknownTiers].join(', ')}. Shown after the known tiers.`)
-
-  // Cross-check the export's own transition counts against the item records.
-  if (raw.transitions && typeof raw.transitions === 'object') {
-    const stated = Object.values(raw.transitions).reduce((s, v) => s + (Number(v) || 0), 0)
-    if (stated !== upgraded.length) warnings.push(`The export's transition summary lists ${fmt(stated)} upgrades but ${fmt(upgraded.length)} upgraded records are present. The chart uses the records.`)
-  }
-
-  const graph = g.finish()
-  return {
-    graph, notes,
-    columns: ['Started as', 'Status', 'Upgraded to'],
-    unit: 'title',
+const MOCK = {
+  upgrade: {
+    title: 'Quality upgrades',
+    total: 1247,
+    completionPct: 23,
     metrics: [
-      { label: 'Need upgrade, not on wishlist', value: graph.countOf('1:Not on wishlist'), color: C.idle },
-      { label: 'On upgrade wishlist', value: graph.countOf('1:On upgrade wishlist'), color: C.wishlist },
-      { label: 'Upgraded', value: graph.countOf('1:Upgraded'), color: C.done },
+      { short: 'No action', value: 834, color: C.idle },
+      { short: 'Wishlist', value: 127, color: C.wishlist },
+      { short: 'Upgraded', value: 286, color: C.done },
     ],
-    empty: 'No upgrade data in this export.',
-  }
-}
-
-// ============================================================================
-// DATA — MISSING CONTENT
-//   Source (collection gap / series gap / other)  →  Status (not on wishlist / on wishlist / acquired)
-// ============================================================================
-function buildMissing(raw, warnings) {
-  const g = makeGraph()
-  const notes = []
-  const colItems = uniqueBy(arr(raw.missingCollectionItems), i => key(i.id))
-  const serItems = uniqueBy(arr(raw.missingSeriesItems), i => key(i.id))
-  const active = uniqueBy(arr(raw.missingWishlistActive), w => key(w.id))
-  const completed = uniqueBy(arr(raw.missingWishlistCompleted), w => key(w.id))
-  const itemLevel = colItems.length > 0 || serItems.length > 0
-
-  const nCol = () => g.node(0, 'Collection gaps', C.collection, 0, 'Movies missing from collections you own part of')
-  const nSer = () => g.node(0, 'Series gaps', C.series, 1, 'Episodes missing from series you own part of')
-  const nOther = () => g.node(0, 'Other wishlist items', C.other, 2, "Wishlist entries that don't match a current collection or series gap")
-  const sIdle = () => g.node(1, 'Not on wishlist', C.idle, 0, 'Missing, no action taken yet')
-  const sWish = () => g.node(1, 'On purchase wishlist', C.wishlist, 1, 'Active purchase wishlist entries')
-  const sDone = () => g.node(1, 'Acquired', C.done, 2, 'Completed purchase wishlist entries')
-
-  if (raw.collectionsAvailable === false) warnings.push('Collection gap data was not available when this was exported. Treat collection gaps as unknown, not zero.')
-  if (raw.seriesAvailable === false) warnings.push('Series gap data was not available when this was exported. Treat series gaps as unknown, not zero.')
-
-  // Indexes for matching wishlist entries to gap records. Titles alone are never used:
-  // movies match on TMDB id (or title + year), episodes on series + season + episode.
-  const seriesName = s => lower(s).replace(/\s*\(\d{4}\)$/, '')
-  const colByTmdb = new Map(), colByTitleYear = new Map(), serByParent = new Map()
-  for (const i of colItems) {
-    if (key(i.tmdb_id)) colByTmdb.set(key(i.tmdb_id), i)
-    if (i.title && i.year) colByTitleYear.set(lower(i.title) + '|' + i.year, i)
-  }
-  for (const i of serItems) {
-    const p = seriesName(i.parent)
-    if (!serByParent.has(p)) serByParent.set(p, [])
-    serByParent.get(p).push(i)
-  }
-  const TV = new Set(['episode', 'season', 'series', 'show', 'tv'])
-  function matchEntry(w) {
-    if (TV.has(lower(w.media_type))) {
-      let list = serByParent.get(seriesName(w.series_title || w.title)) || []
-      if (w.season_number != null) list = list.filter(i => i.season_number == w.season_number)
-      if (w.episode_number != null) list = list.filter(i => i.episode_number == w.episode_number)
-      return list
-    }
-    const hit = (key(w.tmdb_id) && colByTmdb.get(key(w.tmdb_id))) || (w.title && w.year && colByTitleYear.get(lower(w.title) + '|' + w.year))
-    return hit ? [hit] : []
-  }
-
-  // Acquired wins over wishlisted if an item somehow has both.
-  const gapStatus = new Map()
-  let unitsFromEntries = 0
-  for (const [entries, status, statusNode] of [[completed, 'done', sDone], [active, 'wish', sWish]]) {
-    for (const w of entries) {
-      const hits = matchEntry(w).filter(i => !gapStatus.has(key(i.id)))
-      if (hits.length) { hits.forEach(i => gapStatus.set(key(i.id), status)); unitsFromEntries += hits.length }
-      else { g.link(nOther(), statusNode(), w); unitsFromEntries++ }
-    }
-  }
-  const statusNodeFor = i => ({ done: sDone, wish: sWish }[gapStatus.get(key(i.id))] || sIdle)()
-
-  if (itemLevel) {
-    for (const i of colItems) g.link(nCol(), statusNodeFor(i), i)
-    for (const i of serItems) g.link(nSer(), statusNodeFor(i), i)
-    for (const [name, stated, actual] of [['collection', raw.collectionGaps, colItems.length], ['series', raw.seriesGaps, serItems.length]]) {
-      if (typeof stated === 'number' && stated !== actual) warnings.push(`The export says ${fmt(stated)} ${name} gaps but lists ${fmt(actual)}. The chart uses the listed items.`)
-    }
-  } else {
-    // Older exports: totals only, so wishlist entries can't be traced back to a gap.
-    if (raw.collectionGaps > 0) g.link(nCol(), sIdle(), null, Number(raw.collectionGaps))
-    if (raw.seriesGaps > 0) g.link(nSer(), sIdle(), null, Number(raw.seriesGaps))
-    if ((raw.collectionGaps || raw.seriesGaps) && (active.length || completed.length)) {
-      warnings.push("This export has gap totals but no item list, so wishlist entries can't be matched to gaps and may also be counted in the gap totals.")
-    }
-  }
-  if (unitsFromEntries !== active.length + completed.length) {
-    notes.push(`${plural(active.length + completed.length, 'wishlist entry', 'wishlist entries')} cover${active.length + completed.length === 1 ? 's' : ''} ${plural(unitsFromEntries, 'missing item')} (a season or series entry counts every missing episode).`)
-  }
-
-  const graph = g.finish()
-  return {
-    graph, notes,
-    columns: ['Where the gap is', 'Status'],
-    unit: 'item',
+    tiers: [
+      { name: 'SD', count: 312, color: TIER_COLORS.SD },
+      { name: '720p', count: 189, color: TIER_COLORS['720p'] },
+      { name: '1080p', count: 164, color: TIER_COLORS['1080p'] },
+      { name: 'Low Lossy', count: 573, color: TIER_COLORS.LOSSY_LOW },
+      { name: 'Has issues', count: 9, color: C.issues },
+    ],
+    nodes: [
+      // Col 0: Started as
+      { id: '0:SD', col: 0, name: 'SD', color: TIER_COLORS.SD, order: 0 },
+      { id: '0:720p', col: 0, name: '720p', color: TIER_COLORS['720p'], order: 1 },
+      { id: '0:1080p', col: 0, name: '1080p', color: TIER_COLORS['1080p'], order: 2 },
+      { id: '0:Low Lossy', col: 0, name: 'Low Lossy', color: TIER_COLORS.LOSSY_LOW, order: 3 },
+      { id: '0:Has issues', col: 0, name: 'Has issues', color: C.issues, order: 4 },
+      // Col 1: Status
+      { id: '1:No action', col: 1, name: 'No action', color: C.idle, order: 0 },
+      { id: '1:Wishlist', col: 1, name: 'Wishlist', color: C.wishlist, order: 1 },
+      // Col 2: Upgraded to
+      { id: '2:SD Medium', col: 2, name: 'SD Medium', color: TIER_COLORS.SD, order: 0 },
+      { id: '2:SD High', col: 2, name: 'SD High', color: TIER_COLORS.SD, order: 1 },
+      { id: '2:720p Medium', col: 2, name: '720p Medium', color: TIER_COLORS['720p'], order: 2 },
+      { id: '2:720p High', col: 2, name: '720p High', color: TIER_COLORS['720p'], order: 3 },
+      { id: '2:1080p Medium', col: 2, name: '1080p Medium', color: TIER_COLORS['1080p'], order: 4 },
+      { id: '2:1080p High', col: 2, name: '1080p High', color: TIER_COLORS['1080p'], order: 5 },
+      { id: '2:4K High', col: 2, name: '4K High', color: TIER_COLORS['4K'], order: 6 },
+      { id: '2:Lossless', col: 2, name: 'Lossless', color: TIER_COLORS.LOSSLESS, order: 7 },
+    ],
+    links: [
+      // SD flows
+      { source: '0:SD', target: '1:No action', value: 198 },
+      { source: '0:SD', target: '1:Wishlist', value: 114 },
+      // 720p flows
+      { source: '0:720p', target: '1:No action', value: 142 },
+      { source: '0:720p', target: '1:Wishlist', value: 47 },
+      // 1080p flows
+      { source: '0:1080p', target: '1:No action', value: 121 },
+      { source: '0:1080p', target: '1:Wishlist', value: 43 },
+      // Music flows
+      { source: '0:Low Lossy', target: '1:No action', value: 364 },
+      { source: '0:Low Lossy', target: '1:Wishlist', value: 209 },
+      // Issues
+      { source: '0:Has issues', target: '1:No action', value: 9 },
+      // Wishlist → Upgraded
+      { source: '1:Wishlist', target: '2:SD Medium', value: 42 },
+      { source: '1:Wishlist', target: '2:SD High', value: 18 },
+      { source: '1:Wishlist', target: '2:720p Medium', value: 12 },
+      { source: '1:Wishlist', target: '2:720p High', value: 23 },
+      { source: '1:Wishlist', target: '2:1080p Medium', value: 31 },
+      { source: '1:Wishlist', target: '2:1080p High', value: 67 },
+      { source: '1:Wishlist', target: '2:4K High', value: 44 },
+      { source: '1:Wishlist', target: '2:Lossless', value: 49 },
+    ],
+    columns: ['Started as', 'Status', 'Upgraded (past year)'],
+  },
+  missing: {
+    title: 'Missing content',
+    total: 847,
+    completionPct: 12,
     metrics: [
-      { label: 'Missing, not on wishlist', value: graph.countOf('1:Not on wishlist'), color: C.idle },
-      { label: 'On purchase wishlist', value: graph.countOf('1:On purchase wishlist'), color: C.wishlist },
-      { label: 'Acquired', value: graph.countOf('1:Acquired'), color: C.done },
+      { short: 'No action', value: 643, color: C.idle },
+      { short: 'Wishlist', value: 102, color: C.wishlist },
+      { short: 'Acquired', value: 102, color: C.done },
     ],
-    empty: 'No missing-content data in this export.',
-  }
-}
-
-function processData(raw) {
-  const warnings = []
-  if (typeof raw.schemaVersion === 'number' && raw.schemaVersion > 3) {
-    warnings.push(`This export uses schema version ${raw.schemaVersion}; this page was written for version 3 and may misread newer fields.`)
-  }
-  for (const k of ['upgrades', 'upgraded', 'upgradeWishlist', 'missingWishlistActive', 'missingWishlistCompleted', 'missingCollectionItems', 'missingSeriesItems']) {
-    if (raw[k] != null && !Array.isArray(raw[k])) warnings.push(`"${k}" should be a list and was ignored.`)
-  }
-  return { upgrade: buildUpgrade(raw, warnings), missing: buildMissing(raw, warnings), warnings }
+    tiers: [
+      { name: 'Collections', count: 324, color: C.collection },
+      { name: 'Series', count: 487, color: C.series },
+      { name: 'Other', count: 36, color: C.other },
+    ],
+    nodes: [
+      // Col 0: Where the gap is
+      { id: '0:Collections', col: 0, name: 'Collections', color: C.collection, order: 0 },
+      { id: '0:Series', col: 0, name: 'Series', color: C.series, order: 1 },
+      { id: '0:Other', col: 0, name: 'Other', color: C.other, order: 2 },
+      // Col 1: Status
+      { id: '1:No action', col: 1, name: 'No action', color: C.idle, order: 0 },
+      { id: '1:Wishlist', col: 1, name: 'Wishlist', color: C.wishlist, order: 1 },
+      // Col 2: Acquired
+      { id: '2:Acquired', col: 2, name: 'Acquired', color: C.done, order: 0 },
+    ],
+    links: [
+      // Collections
+      { source: '0:Collections', target: '1:No action', value: 241 },
+      { source: '0:Collections', target: '1:Wishlist', value: 83 },
+      // Series
+      { source: '0:Series', target: '1:No action', value: 389 },
+      { source: '0:Series', target: '1:Wishlist', value: 98 },
+      // Other wishlist items
+      { source: '0:Other', target: '1:Wishlist', value: 23 },
+      { source: '0:Other', target: '1:No action', value: 13 },
+      // Wishlist → Acquired
+      { source: '1:Wishlist', target: '2:Acquired', value: 102 },
+    ],
+    columns: ['Where the gap is', 'Status', 'Acquired'],
+  },
 }
 
 // ============================================================================
-// RENDER
+// RENDER COMPACT SUMMARIES
 // ============================================================================
-function rebuild() {
-  if (!rawData) return
-  model = processData(rawData)
-  const wb = $('warn-banner')
-  wb.innerHTML = model.warnings.length ? '<ul>' + model.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('') + '</ul>' : ''
-  wb.classList.toggle('visible', model.warnings.length > 0)
-  render()
+function renderSummary(el, data) {
+  el.innerHTML = `
+    <div class="summary-row">
+      <span class="summary-title">${data.title}</span>
+      <span class="summary-stats">${fmt(data.total)} tracked<span class="pct">${data.completionPct}%</span></span>
+    </div>
+    <div class="progress-bar">
+      ${data.metrics.filter(m => m.value > 0).map(m =>
+        `<span style="background:${m.color};flex:${m.value} 0 0"></span>`
+      ).join('')}
+    </div>
+    <div class="metrics-row">
+      ${data.metrics.map(m => `
+        <div class="metric">
+          <span class="metric-dot" style="background:${m.color}"></span>
+          <span class="metric-value">${fmt(m.value)}</span>
+          <span class="metric-label">${m.short}</span>
+        </div>
+      `).join('')}
+    </div>`
 }
 
-function render() {
-  if (!model) return
-  for (const name of ['upgrade', 'missing']) renderPipeline(name, model[name])
-}
+renderSummary(document.getElementById('summary-upgrade'), MOCK.upgrade)
+renderSummary(document.getElementById('summary-missing'), MOCK.missing)
 
-function renderPipeline(name, p) {
-  const section = $('pipeline-' + name)
-  section.classList.toggle('visible', visible[name])
-  if (!visible[name]) return
-  const { graph } = p
-  section.querySelector('.total').textContent = graph.total ? `${plural(graph.total, p.unit)} tracked` : ''
-  section.querySelector('.metrics').innerHTML = p.metrics.map(m => `
-    <div class="metric">
-      <div class="value" style="color:${m.color}">${fmt(m.value)}</div>
-      <div class="label">${escapeHtml(m.label)} · ${pct(m.value, graph.total)}</div>
-    </div>`).join('')
-  section.querySelector('.progress').innerHTML = graph.total
-    ? p.metrics.filter(m => m.value > 0).map(m => `<span style="background:${m.color};flex:${m.value} 0 0" title="${escapeHtml(m.label)}: ${fmt(m.value)}"></span>`).join('')
-    : ''
-  section.querySelector('.notes').innerHTML = p.notes.map(n => `<div>${escapeHtml(n)}</div>`).join('')
-  renderSankey(name, p, section.querySelector('.chart'))
-}
+// Expanded summaries
+renderSummary(document.getElementById('expanded-summary-upgrade'), MOCK.upgrade)
+renderSummary(document.getElementById('expanded-summary-missing'), MOCK.missing)
 
-function renderSankey(name, p, chartEl) {
+// Tier chips
+function renderTierChips(el, tiers) {
+  el.innerHTML = `<div class="tier-chips">${
+    tiers.map(t => `
+      <span class="tier-chip">
+        <span class="tier-chip-dot" style="background:${t.color}"></span>
+        ${t.name} ${fmt(t.count)}
+      </span>`).join('')
+  }</div>`
+}
+renderTierChips(document.getElementById('tier-chips-upgrade'), MOCK.upgrade.tiers)
+renderTierChips(document.getElementById('tier-chips-missing'), MOCK.missing.tiers)
+
+// ============================================================================
+// SANKEY CHART
+// ============================================================================
+const tooltip = document.getElementById('tooltip')
+function showTooltip(ev, title, body) {
+  tooltip.innerHTML = `<div class="t">${title}</div><div class="d">${body}</div>`
+  tooltip.classList.add('visible')
+  moveTooltip(ev)
+}
+function moveTooltip(ev) {
+  let x = ev.clientX + 14, y = ev.clientY + 14
+  const w = tooltip.offsetWidth, h = tooltip.offsetHeight
+  if (x + w > window.innerWidth - 8) x = Math.max(8, x - w - 28)
+  if (y + h > window.innerHeight - 8) y = Math.max(8, y - h - 28)
+  tooltip.style.left = x + 'px'; tooltip.style.top = y + 'px'
+}
+function hideTooltip() { tooltip.classList.remove('visible') }
+
+function drawSankey(elId, data, doneWord) {
+  const chartEl = document.getElementById(elId)
   chartEl.innerHTML = ''
-  const { nodes, links, total } = p.graph
-  if (!links.length) { chartEl.innerHTML = `<p class="empty-msg">${escapeHtml(p.empty)}</p>`; return }
-  if (!window.d3 || !d3.sankey) { chartEl.innerHTML = '<p class="empty-msg">The charting library failed to load. Check your connection and reload.</p>'; return }
+  const { nodes, links, columns } = data
+  const total = data.total
 
-  const width = Math.max(720, chartEl.parentElement.clientWidth || 1000)
-  const margin = { top: 30, right: 200, bottom: 12, left: 215 }
+  const width = Math.max(800, chartEl.clientWidth)
+  const maxSide = Math.floor(width * 0.2)
+  const margin = { top: 30, right: Math.min(maxSide, 150), bottom: 12, left: Math.min(maxSide, 140) }
   const innerWidth = width - margin.left - margin.right
   const nCols = d3.max(nodes, d => d.col) + 1
   const tallest = d3.max(d3.rollups(nodes, v => v.length, d => d.col), d => d[1])
-  const innerHeight = Math.max(220, Math.min(460, tallest * 80))
+  const innerHeight = Math.max(250, Math.min(500, tallest * 80))
   const height = innerHeight + margin.top + margin.bottom
-  const nodeW = 18, minNodeH = 4
+  const nodeW = 18, rx = 3
 
-  // Columns and order come straight from the data model — no manual repositioning.
   const layout = d3.sankey()
-    .nodeId(d => d.id)
-    .nodeWidth(nodeW)
-    .nodePadding(34)
-    .nodeAlign(d => d.col)
-    .nodeSort(null)
-    .linkSort(null)
+    .nodeId(d => d.id).nodeWidth(nodeW).nodePadding(34)
+    .nodeAlign(d => d.col).nodeSort(null).linkSort(null)
     .extent([[0, 0], [innerWidth, innerHeight]])
-  const graph = layout({ nodes: nodes.map(d => ({ ...d })), links: links.map(d => ({ ...d })) })
+
+  const graph = layout({
+    nodes: nodes.map(d => ({ ...d })),
+    links: links.map(d => ({ ...d })),
+  })
 
   const svg = d3.select(chartEl).append('svg')
     .attr('viewBox', `0 0 ${width} ${height}`).attr('width', '100%')
-    .attr('role', 'group').attr('aria-label', `${name === 'upgrade' ? 'Quality upgrade' : 'Missing content'} flow diagram`)
   const defs = svg.append('defs')
   const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`)
 
@@ -573,203 +343,105 @@ function renderSankey(name, p, chartEl) {
     const x = col * (innerWidth - nodeW) / Math.max(1, nCols - 1)
     g.append('text').attr('x', col === 0 ? x + nodeW : x).attr('y', -12)
       .attr('text-anchor', col === 0 ? 'end' : 'start')
-      .attr('fill', '#9ca3af').attr('font-size', '11px').attr('font-weight', '500')
-      .attr('letter-spacing', '0.04em').text((p.columns[col] || '').toUpperCase())
+      .attr('fill', '#6b7280').attr('font-size', '11px').attr('font-weight', '500')
+      .attr('font-family', "'Plus Jakarta Sans', sans-serif")
+      .text(columns[col] || '')
   }
 
-  // Link gradients (same coordinate space as the links themselves)
+  // Gradients
   graph.links.forEach((link, i) => {
-    link.gid = `grad-${name}-${i}`
+    link.gid = `grad-${elId}-${i}`
     const grad = defs.append('linearGradient').attr('id', link.gid)
-      .attr('gradientUnits', 'userSpaceOnUse').attr('x1', link.source.x1).attr('x2', link.target.x0)
+      .attr('gradientUnits', 'userSpaceOnUse')
+      .attr('x1', link.source.x1 + rx).attr('x2', link.target.x0 - rx)
     grad.append('stop').attr('offset', '0%').attr('stop-color', link.source.color)
     grad.append('stop').attr('offset', '100%').attr('stop-color', link.target.color)
   })
 
-  const LINK_REST = 0.42, LINK_DIM = 0.08, LINK_HOT = 0.85
-  const isSel = (kind, id) => selection && selection.pipeline === name && selection.kind === kind && selection.id === id
-  const linkTip = d => [
-    `${d.source.name} → ${d.target.name}`,
-    `${plural(d.value, p.unit)}\n${pct(d.value, d.source.value)} of ${d.source.name} · ${pct(d.value, total)} of everything tracked\nClick to list them`,
-  ]
-  const nodeTip = d => {
-    const out = d.col === 0 || d.sourceLinks.length
-      ? d.sourceLinks.map(l => `→ ${l.target.name}: ${fmt(l.value)} (${pct(l.value, d.value)})`)
-      : d.targetLinks.map(l => `← ${l.source.name}: ${fmt(l.value)} (${pct(l.value, d.value)})`)
-    return [`${d.name} — ${plural(d.value, p.unit)}`, [d.hint, ...out, 'Click to list them'].filter(Boolean).join('\n')]
-  }
-
-  const linkSel = g.append('g').attr('fill', 'none')
+  // Links — custom path connecting to rounded corners
+  const isDoneLink = d => d.target.col === nCols - 1
+  g.append('g').attr('fill', 'none')
     .selectAll('path').data(graph.links).join('path')
-    .attr('class', d => 'link' + (isSel('link', d.id) ? ' selected' : ''))
-    .attr('data-key', d => `${name}|link|${d.id}`)
-    .attr('d', d3.sankeyLinkHorizontal())
+    .attr('d', d => {
+      const y0 = d.y0, y1 = d.y1
+      const x0 = d.source.x1 + rx, x1 = d.target.x0 - rx
+      const mx = (x0 + x1) / 2
+      return `M${x0},${y0} C${mx},${y0} ${mx},${y1} ${x1},${y1}`
+    })
     .attr('stroke', d => `url(#${d.gid})`)
     .attr('stroke-width', d => Math.max(1.5, d.width))
-    .attr('opacity', LINK_REST)
-    .attr('tabindex', 0).attr('role', 'button')
-    .attr('aria-label', d => `${d.source.name} to ${d.target.name}: ${plural(d.value, p.unit)}. Show list.`)
-    .on('mouseover focus', function (ev, d) { d3.select(this).attr('opacity', LINK_HOT); showTooltip(ev, ...linkTip(d)) })
-    .on('mousemove', moveTooltip)
-    .on('mouseout blur', function () { d3.select(this).attr('opacity', LINK_REST); hideTooltip() })
-    .on('click', (ev, d) => select(name, 'link', d.id))
-    .on('keydown', (ev, d) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(name, 'link', d.id) } })
-
-  const nodeSel = g.append('g').selectAll('g').data(graph.nodes).join('g')
-    .attr('class', d => 'node' + (isSel('node', d.id) ? ' selected' : ''))
-    .attr('data-key', d => `${name}|node|${d.id}`)
-    .attr('tabindex', 0).attr('role', 'button')
-    .attr('aria-label', d => `${d.name}: ${plural(d.value, p.unit)}, ${pct(d.value, total)}. Show list.`)
-    .on('mouseover focus', function (ev, d) {
-      linkSel.attr('opacity', l => (l.source === d || l.target === d) ? LINK_HOT : LINK_DIM)
-      showTooltip(ev, ...nodeTip(d))
+    .attr('opacity', d => isDoneLink(d) ? 0.6 : 0.5)
+    .style('cursor', 'pointer')
+    .on('mouseover', function (ev, d) {
+      d3.select(this).attr('opacity', 0.85)
+      showTooltip(ev, `${d.source.name} → ${d.target.name}`, `${fmt(d.value)} items`)
     })
     .on('mousemove', moveTooltip)
-    .on('mouseout blur', () => { linkSel.attr('opacity', LINK_REST); hideTooltip() })
-    .on('click', (ev, d) => select(name, 'node', d.id))
-    .on('keydown', (ev, d) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(name, 'node', d.id) } })
+    .on('mouseout', function (ev, d) { d3.select(this).attr('opacity', isDoneLink(d) ? 0.6 : 0.5); hideTooltip() })
 
-  // Very small groups get a minimum drawn height so they stay visible and clickable.
+  // Nodes
+  const minNodeH = 4
   const drawnH = d => Math.max(minNodeH, d.y1 - d.y0)
   const drawnY = d => (d.y0 + d.y1) / 2 - drawnH(d) / 2
+
+  const halo = 'hsl(228 13% 18%)'
+  const nodeSel = g.append('g').selectAll('g').data(graph.nodes).join('g')
+    .style('cursor', 'pointer')
+    .on('mouseover', function (ev, d) {
+      g.selectAll('path').attr('opacity', 0.08)
+      g.selectAll('path').filter(l => l.source === d || l.target === d).attr('opacity', 0.85)
+      showTooltip(ev, d.name, `${fmt(d.value)} items`)
+    })
+    .on('mousemove', moveTooltip)
+    .on('mouseout', function () {
+      g.selectAll('path').each(function (d) { d3.select(this).attr('opacity', isDoneLink(d) ? 0.6 : 0.5) })
+      hideTooltip()
+    })
+
   nodeSel.append('rect')
     .attr('x', d => d.x0).attr('y', drawnY)
     .attr('width', nodeW).attr('height', drawnH)
-    .attr('rx', 3).attr('fill', d => d.color)
-  // Larger invisible hit area for thin nodes
+    .attr('rx', rx).attr('fill', d => d.color)
+
+  // Hit area
   nodeSel.append('rect')
     .attr('x', d => d.x0 - 4).attr('y', d => Math.min(drawnY(d), (d.y0 + d.y1) / 2 - 10))
     .attr('width', nodeW + 8).attr('height', d => Math.max(drawnH(d), 20)).attr('fill', 'transparent')
 
-  // One-line labels: name, count, share. First column reads leftward, end columns rightward.
-  // A middle node with links leaving it gets its label above, clear of those links.
+  // Labels — name on first line, count on second
+  const labelOff = 10
   const above = d => d.col > 0 && d.sourceLinks.length > 0
+  const isPass = d => d.col > 0 && d.sourceLinks.length > 0
+  const labelX = d => d.col === 0 ? d.x0 - labelOff : above(d) ? d.x0 : d.x1 + labelOff
+
   const label = nodeSel.append('text')
-    .attr('x', d => d.col === 0 ? d.x0 - 10 : above(d) ? d.x0 : d.x1 + 10)
+    .attr('x', labelX)
     .attr('y', d => above(d) ? drawnY(d) - 7 : (d.y0 + d.y1) / 2)
-    .attr('dy', d => above(d) ? 0 : '0.35em')
+    .attr('dy', d => above(d) ? '-1.15em' : '-0.2em')
     .attr('text-anchor', d => d.col === 0 ? 'end' : 'start')
     .attr('font-size', '12px')
+    .attr('font-family', "'Plus Jakarta Sans', sans-serif")
+    .style('paint-order', 'stroke').attr('stroke', halo).attr('stroke-width', 4).attr('stroke-linejoin', 'round')
+
   label.append('tspan').attr('fill', '#f3f4f6').attr('font-weight', '500').text(d => d.name)
-  label.append('tspan').attr('fill', '#9ca3af').attr('dx', 8)
-    .text(d => `${fmt(d.value)} · ${pct(d.value, total)}`)
+  label.append('tspan').attr('fill', '#9ca3af')
+    .attr('x', labelX).attr('dy', '1.15em')
+    .text(d => {
+      if (isPass(d)) {
+        const active = d.value - d.sourceLinks.reduce((s, l) => s + l.value, 0)
+        const done = d.sourceLinks.reduce((s, l) => s + l.value, 0)
+        return `${fmt(active)} active / ${fmt(done)} ${doneWord}`
+      }
+      return fmt(d.value)
+    })
 }
 
-// ============================================================================
-// DETAIL PANEL
-// ============================================================================
-function select(pipeline, kind, id) {
-  hideTooltip()
-  selection = { pipeline, kind, id }
-  const p = model[pipeline]
-  let title, items, count
-  if (kind === 'node') {
-    const n = p.graph.nodes.find(n => n.id === id)
-    if (!n) return
-    title = n.name; items = n.items; count = n.count
-  } else {
-    const l = p.graph.links.find(l => l.id === id)
-    if (!l) return
-    const name = nid => p.graph.nodes.find(n => n.id === nid).name
-    title = `${name(l.source)} → ${name(l.target)}`; items = l.items; count = l.value
-  }
-  markSelection()
-  detailItems = items.map(describe).sort((a, b) => a.sortKey.localeCompare(b.sortKey, undefined, { numeric: true }))
-
-  const panel = $('detail-panel')
-  panel.classList.add('visible')
-  panel.innerHTML = `
-    <div class="detail-header">
-      <div>
-        <h3>${escapeHtml(title)}</h3>
-        <span class="meta">${escapeHtml(pipeline === 'upgrade' ? 'Quality upgrades' : 'Missing content')} · ${plural(count, p.unit)} · ${pct(count, p.graph.total)} of everything tracked</span>
-      </div>
-      <button class="detail-close" type="button" aria-label="Close details">&times;</button>
-    </div>
-    <input class="detail-search" type="search" placeholder="Filter by title, series or collection…" aria-label="Filter this list">
-    <div class="detail-list" id="detail-list"></div>`
-  panel.querySelector('.detail-close').addEventListener('click', hideDetail)
-  panel.querySelector('.detail-search').addEventListener('input', e => renderDetailItems(e.target.value))
-  renderDetailItems('', count)
-  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+function drawAll() {
+  drawSankey('chart-upgrade', MOCK.upgrade, 'upgraded')
+  drawSankey('chart-missing', MOCK.missing, 'acquired')
 }
-
-// Normalise the different record shapes (library item, wishlist entry, gap record) for display.
-function describe(item) {
-  const title = item.title || item.name || 'Untitled'
-  const series = item.series_title || (item.source === 'series' ? item.parent : null)
-  const hasEp = item.season_number != null && item.episode_number != null
-  const ep = hasEp ? `S${String(item.season_number).padStart(2, '0')}E${String(item.episode_number).padStart(2, '0')}`
-    : item.season_number != null ? `Season ${item.season_number}` : ''
-  const collection = item.collection_name || (item.source === 'collection' ? item.parent : null)
-  const tier = item.previous_quality_tier ? `${item.previous_quality_tier} → ${item.quality_tier || '?'}` : (item.quality_tier || '')
-  let issue = ''
-  try { const list = typeof item.issues === 'string' ? JSON.parse(item.issues) : item.issues; if (Array.isArray(list) && list.length) issue = String(list[0]) } catch { /* ignore */ }
-  const seriesBit = series && series !== title ? [series, ep].filter(Boolean).join(' ') : ep
-  const sub = [seriesBit, collection, item.year, tier, issue].filter(Boolean).join(' · ')
-  return {
-    title, sub, poster: safePosterUrl(item.poster_url),
-    sortKey: series && series !== title ? `${series} ${ep} ${title}` : title,
-    search: lower([title, series, collection, item.year].filter(Boolean).join(' ')),
-  }
-}
-
-function renderDetailItems(query, expectedCount) {
-  const list = $('detail-list')
-  if (!list) return
-  const q = lower(query)
-  const filtered = q ? detailItems.filter(i => i.search.includes(q)) : detailItems
-  if (!filtered.length) {
-    const msg = q ? 'No matches' : (expectedCount > 0 ? 'This export only has a total for this group, not the individual items.' : 'No items to show')
-    list.innerHTML = `<div class="detail-empty">${msg}</div>`
-    return
-  }
-  list.innerHTML = filtered.slice(0, DETAIL_LIMIT).map(i => `
-    <div class="detail-item">
-      ${i.poster ? `<img class="poster" src="${escapeHtml(i.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.removeAttribute('src');this.style.visibility='hidden'">` : '<div class="poster"></div>'}
-      <div class="info"><div class="title">${escapeHtml(i.title)}</div>${i.sub ? `<div class="sub">${escapeHtml(i.sub)}</div>` : ''}</div>
-    </div>`).join('')
-    + (filtered.length > DETAIL_LIMIT ? `<div class="detail-empty">Showing ${DETAIL_LIMIT} of ${fmt(filtered.length)}. Type in the filter to narrow it down.</div>` : '')
-}
-
-function hideDetail() {
-  $('detail-panel').classList.remove('visible')
-  selection = null; detailItems = []
-  markSelection()
-}
-
-// Update the selected outline in place so keyboard focus isn't lost.
-function markSelection() {
-  const k = selection ? `${selection.pipeline}|${selection.kind}|${selection.id}` : null
-  document.querySelectorAll('.chart [data-key]').forEach(el => el.classList.toggle('selected', el.dataset.key === k))
-}
-
-// ============================================================================
-// TOOLTIP — text only
-// ============================================================================
-function showTooltip(event, title, detail) {
-  tooltip.textContent = ''
-  const t = document.createElement('div'); t.className = 't'; t.textContent = title; tooltip.appendChild(t)
-  if (detail) { const d = document.createElement('div'); d.className = 'd'; d.textContent = detail; tooltip.appendChild(d) }
-  tooltip.classList.add('visible')
-  moveTooltip(event)
-}
-function moveTooltip(event) {
-  let x, y
-  if (typeof event.clientX === 'number' && event.type !== 'focus') { x = event.clientX + 14; y = event.clientY + 14 }
-  else { const r = event.currentTarget.getBoundingClientRect(); x = r.left + r.width / 2; y = r.bottom + 8 }  // keyboard focus
-  const w = tooltip.offsetWidth, h = tooltip.offsetHeight
-  if (x + w > window.innerWidth - 8) x = Math.max(8, x - w - 28)
-  if (y + h > window.innerHeight - 8) y = Math.max(8, y - h - 28)
-  tooltip.style.left = x + 'px'
-  tooltip.style.top = y + 'px'
-}
-function hideTooltip() { tooltip.classList.remove('visible') }
-
-// Redraw on resize (keeps the open detail list and selection)
-let resizeTimer
-window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 200) })
-window.addEventListener('keydown', e => { if (e.key === 'Escape' && selection) hideDetail() })
+drawAll()
+window.addEventListener('resize', () => { clearTimeout(window._rt); window._rt = setTimeout(drawAll, 200) })
 </script>
 </body>
 </html>

@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { RefreshCw, Pencil, EyeOff, X, Copy, Check, ChevronDown, Star, CircleFadingArrowUp } from 'lucide-react'
 import { SETTING_KEYS } from '../../../../shared/settingKeys'
+import { calculateAudioTierScore } from '../../../../shared/audioScoring'
 import { getQualityLevelColors, getScoreColor } from '../../utils/qualityColors'
 import { useTheme } from '../../contexts/ThemeContext'
 import { formatBitrate } from './mediaUtils'
@@ -461,23 +462,9 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
     return track.title.toLowerCase().includes('commentary')
   }
 
-  const isLosslessCodec = (codec: string): boolean => {
-    const c = codec.toLowerCase()
-    return ['flac', 'alac', 'pcm', 'truehd', 'dts-hd ma', 'dts-hd', 'mlp'].some(l => c.includes(l))
-  }
-
   const getTrackAudioTierScore = (track: AudioTrack, tier: string): number => {
-    if (track.hasObjectAudio) return 100
-    if (isLosslessCodec(track.codec)) return 100
-    if (track.bitrate <= 0) return 0
-    const channels = Math.max(track.channels || 2, 1)
-    const effectiveBitrate = track.bitrate * (6 / channels)
     const t = thresholds[tier] || DEFAULT_THRESHOLDS['SD']
-    const { medium, high } = t.audio
-    if (medium <= 0) return effectiveBitrate > 0 ? 50 : 0
-    if (effectiveBitrate >= high) return 100
-    if (effectiveBitrate < medium) return Math.round((effectiveBitrate / medium) * 50)
-    return 50 + Math.round(((effectiveBitrate - medium) / (high - medium)) * 49)
+    return calculateAudioTierScore(track, t.audio)
   }
 
   if (loading) {

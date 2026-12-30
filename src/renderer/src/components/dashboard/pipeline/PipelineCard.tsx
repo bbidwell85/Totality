@@ -1,15 +1,16 @@
-// PipelineCard — top-level pipeline visualization component
+// PipelineCard — pipeline visualization component
 //
 // Compact mode: metrics + progress bar only (no Sankey chart)
 // Expanded mode: metrics hero + Sankey chart + floating detail popover
+//
+// Accepts an optional `model` prop for shared data loading —
+// when provided, skips its own IPC calls (avoids duplicate loading).
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useTheme } from '../../../contexts/ThemeContext'
-import { UPGRADE_WINDOW_DAYS } from './pipelineConstants'
-import {
-  arr, parseList, tmdbPoster, buildUpgrade, buildMissing, sortRows,
-} from './pipelineData'
-import type { AnyItem, Selection } from './pipelineData'
+import { sortRows } from './pipelineData'
+import type { Selection } from './pipelineData'
+import type { PipelineModel } from './usePipelineData'
+import { usePipelineData } from './usePipelineData'
 import { PipelineSummary } from './PipelineSummary'
 import { SankeyChart } from './SankeyChart'
 import { PipelineDetailPopover } from './PipelineDetailPopover'
@@ -23,16 +24,19 @@ interface PipelineCardProps {
   expanded?: boolean
   /** Show only this pipeline (default: show all) */
   filter?: 'upgrade' | 'missing'
+  /** Pre-loaded model — when provided, skips own data loading */
+  model?: PipelineModel | null
 }
 
-export function PipelineCard({ sourceId, expanded = false, filter }: PipelineCardProps) {
-  const { effectiveIsDark } = useTheme()
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [rawData, setRawData] = useState<AnyItem | null>(null)
+export function PipelineCard({ sourceId, expanded = false, filter, model: externalModel }: PipelineCardProps) {
+  // Only load data if no external model provided
+  const ownData = usePipelineData(externalModel ? undefined : sourceId)
+  const model = externalModel ?? ownData.model
+  const loading = externalModel ? false : ownData.loading
+  const error = externalModel ? null : ownData.error
+
   const [selection, setSelection] = useState<Selection | null>(null)
   const [containerWidth, setContainerWidth] = useState(0)
-  const requestRef = useRef(0)
   const wrapRef = useRef<HTMLDivElement>(null)
   const idPrefix = 'sankey-' + useId().replace(/[^a-zA-Z0-9_-]/g, '')
 
@@ -46,83 +50,6 @@ export function PipelineCard({ sourceId, expanded = false, filter }: PipelineCar
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
-
-  // Load data
-  const loadData = useCallback(async () => {
-    const request = ++requestRef.current
-    setLoading(true)
-    setError(null)
-    try {
-      const [upgradeMovies, upgradeTv, upgradeWishlist, upgraded,
-        musicUpgrades, musicUpgraded,
-        missingWishlistActive, missingWishlistCompleted,
-        collIncomplete, serIncomplete, mediaIssuesData] = await Promise.all([
-        window.electronAPI.getMediaItems({ needsUpgrade: true, type: 'movie', sourceId }),
-        window.electronAPI.getMediaItems({ needsUpgrade: true, type: 'episode', sourceId }),
-        window.electronAPI.wishlistGetAll({ reason: 'upgrade', status: 'active' }),
-        window.electronAPI.getRecentlyUpgraded(UPGRADE_WINDOW_DAYS, sourceId),
-        window.electronAPI.musicGetAlbumsNeedingUpgrade(undefined, sourceId),
-        window.electronAPI.musicGetRecentlyUpgradedMusic(UPGRADE_WINDOW_DAYS, sourceId),
-        window.electronAPI.wishlistGetAll({ reason: 'missing', status: 'active' }),
-        window.electronAPI.wishlistGetAll({ reason: 'missing', status: 'completed' }),
-        window.electronAPI.collectionsGetIncomplete(sourceId),
-        window.electronAPI.seriesGetIncomplete(sourceId),
-        window.electronAPI.getMediaIssues(sourceId),
-      ])
-      if (request !== requestRef.current) return
-
-      const missingCollectionItems = arr(collIncomplete).flatMap(c =>
-        parseList(c.missing_movies).map(m => ({
-          id: `col_${m.tmdb_id}`,
-          tmdb_id: m.tmdb_id,
-          title: m.title,
-          year: m.year || null,
-          poster_url: tmdbPoster(m.poster_path),
-          parent: c.collection_name,
-          type: 'movie',
-          source: 'collection',
-        })))
-      const missingSeriesItems = arr(serIncomplete).flatMap(s =>
-        parseList(s.missing_episodes).map(e => ({
-          id: `ser_${s.series_title}_S${e.season_number}E${e.episode_number}`,
-          title: e.title || `S${e.season_number}E${e.episode_number}`,
-          year: null,
-          poster_url: s.poster_url,
-          parent: s.series_title,
-          season_number: e.season_number,
-          episode_number: e.episode_number,
-          type: 'episode',
-          source: 'series',
-        })))
-
-      setRawData({
-        upgrades: [...arr(upgradeMovies), ...arr(upgradeTv)],
-        upgradeWishlist, upgraded,
-        musicUpgrades: arr(musicUpgrades),
-        musicUpgraded: arr(musicUpgraded),
-        mediaIssues: arr(mediaIssuesData),
-        missingWishlistActive, missingWishlistCompleted,
-        missingCollectionItems, missingSeriesItems,
-        collectionGaps: missingCollectionItems.length,
-        seriesGaps: missingSeriesItems.length,
-      })
-      setSelection(null)
-    } catch (err) {
-      if (request !== requestRef.current) return
-      console.error('Pipeline load error:', err)
-      setRawData(null)
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      if (request === requestRef.current) setLoading(false)
-    }
-  }, [sourceId])
-
-  useEffect(() => { void loadData() }, [loadData])
-
-  const model = useMemo(() => {
-    if (!rawData) return null
-    return { upgrade: buildUpgrade(rawData, effectiveIsDark), missing: buildMissing(rawData, effectiveIsDark) }
-  }, [rawData, effectiveIsDark])
 
   // Detail panel data
   const detail = useMemo(() => {
@@ -140,7 +67,6 @@ export function PipelineCard({ sourceId, expanded = false, filter }: PipelineCar
   }, [model, selection, expanded])
 
   const onSelect = useCallback((next: Selection) => {
-    // Click again to deselect
     setSelection(prev =>
       prev && prev.pipeline === next.pipeline && prev.kind === next.kind && prev.id === next.id
         ? null : next
@@ -164,15 +90,15 @@ export function PipelineCard({ sourceId, expanded = false, filter }: PipelineCar
   if (loading && !model) {
     return (
       <div className="flex items-center justify-center py-6 text-muted-foreground text-caption">
-        Loading pipeline...
+        Loading...
       </div>
     )
   }
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center gap-2 py-4 text-caption" role="alert">
-        <span className="text-muted-foreground">Couldn&apos;t load pipeline data: {error}</span>
-        <button onClick={() => { void loadData() }} className="text-foreground underline underline-offset-2">
+        <span className="text-muted-foreground">Couldn&apos;t load data: {error}</span>
+        <button onClick={() => { void ownData.reload() }} className="text-foreground underline underline-offset-2">
           Try again
         </button>
       </div>
@@ -186,7 +112,7 @@ export function PipelineCard({ sourceId, expanded = false, filter }: PipelineCar
   if (!model || pipelines.length === 0) {
     return (
       <div className="flex items-center justify-center py-4 text-muted-foreground text-caption">
-        No pipeline data
+        No data
       </div>
     )
   }
@@ -195,7 +121,6 @@ export function PipelineCard({ sourceId, expanded = false, filter }: PipelineCar
 
   return (
     <div ref={wrapRef} className={`relative w-full ${compact ? '' : 'h-full flex flex-col'}`}>
-      {/* Pipeline sections — compact: full-width stacked rows; expanded: with Sankey charts */}
       {pipelines.map((name, index) => {
         const p = model[name]
         const last = index === pipelines.length - 1
@@ -216,7 +141,6 @@ export function PipelineCard({ sourceId, expanded = false, filter }: PipelineCar
         )
       })}
 
-      {/* Detail popover */}
       {detail && expanded && (
         <PipelineDetailPopover
           title={detail.title}
@@ -233,4 +157,3 @@ export function PipelineCard({ sourceId, expanded = false, filter }: PipelineCar
     </div>
   )
 }
-

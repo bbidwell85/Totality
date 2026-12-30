@@ -958,8 +958,9 @@ export class LiveMonitoringService {
 
         }
 
-        // Check for both added AND updated items
-        if (result.success && (result.itemsAdded > 0 || result.itemsUpdated > 0)) {
+        // Only create change events for new or removed items — not for updates
+        // (updates from incremental scans are mostly metadata refreshes, not meaningful changes)
+        if (result.success && (result.itemsAdded > 0 || result.itemsRemoved > 0)) {
           // Get recently changed items from THIS library (sorted by updated_at)
           const recentItems = db.getMediaItems({
             sourceId,

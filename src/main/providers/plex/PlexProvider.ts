@@ -925,27 +925,39 @@ export class PlexProvider implements MediaProvider {
     const url = `${this.selectedServer.uri}/library/sections/${libraryKey}/all`
 
     if (sinceTimestamp) {
-      const unixSeconds = Math.floor(sinceTimestamp.getTime() / 1000)
-      console.log(`[PlexProvider ${this.sourceId}] Incremental scan: fetching items added or updated after ${sinceTimestamp.toISOString()}`)
+      // Fetch ALL items (lightweight) and compare updatedAt against DB records.
+      // This catches file replacements, metadata edits, and any other changes —
+      // unlike timestamp filters (addedAt>/updatedAt>) which Plex doesn't always
+      // update reliably for file replacements.
+      const allItems = await this.paginatedPlexFetch<PlexMediaItem>(url)
 
-      // Fetch newly added items AND recently updated items (file replacements update updatedAt, not addedAt)
-      const [addedItems, updatedItems] = await Promise.all([
-        this.paginatedPlexFetch<PlexMediaItem>(url, { 'addedAt>': unixSeconds }),
-        this.paginatedPlexFetch<PlexMediaItem>(url, { 'updatedAt>': unixSeconds }),
-      ])
-
-      // Merge and deduplicate by ratingKey
-      const seen = new Set<string>()
-      const merged: PlexMediaItem[] = []
-      for (const item of [...addedItems, ...updatedItems]) {
-        if (!seen.has(item.ratingKey)) {
-          seen.add(item.ratingKey)
-          merged.push(item)
+      // Build a map of DB timestamps by plex_id for comparison
+      const db = getDatabase()
+      const dbItems = db.getMediaItems({ sourceId: this.sourceId, libraryId: libraryKey, includeDisabledLibraries: true }) as Array<{ plex_id?: string; updated_at?: string }>
+      const dbTimestamps = new Map<string, number>()
+      for (const item of dbItems) {
+        if (item.plex_id && item.updated_at) {
+          dbTimestamps.set(item.plex_id, new Date(item.updated_at).getTime())
         }
       }
 
-      console.log(`[PlexProvider ${this.sourceId}] Incremental scan found ${addedItems.length} new + ${updatedItems.length} updated = ${merged.length} unique items`)
-      return merged
+      // Keep items that are new (not in DB) or have a newer updatedAt than the DB record
+      const changed: PlexMediaItem[] = []
+      for (const item of allItems) {
+        const dbTime = dbTimestamps.get(item.ratingKey)
+        if (dbTime === undefined) {
+          // New item — not in DB yet
+          changed.push(item)
+        } else if (item.updatedAt && item.updatedAt > 0) {
+          const plexTime = item.updatedAt * 1000
+          if (plexTime > dbTime) {
+            changed.push(item)
+          }
+        }
+      }
+
+      console.log(`[PlexProvider ${this.sourceId}] Incremental scan: ${allItems.length} total, ${changed.length} new or changed since last scan`)
+      return changed
     }
 
     return await this.paginatedPlexFetch<PlexMediaItem>(url)

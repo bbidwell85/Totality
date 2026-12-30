@@ -2085,11 +2085,19 @@ export class BetterSQLiteService {
             }
           }
 
+          // Unlink wishlist references and revert completed upgrades
+          db.prepare("UPDATE wishlist_items SET media_item_id = NULL, status = 'active', completed_at = NULL WHERE media_item_id = ? AND reason = 'upgrade' AND status = 'completed'").run(id)
+          db.prepare('UPDATE wishlist_items SET media_item_id = NULL WHERE media_item_id = ? AND media_item_id IS NOT NULL').run(id)
+
           // Already deleted above, skip the deletion below
           return
         }
       }
     } catch (e) { console.warn(`[BetterSQLite] Error updating completeness on delete (item ${id}):`, e) }
+
+    // Unlink wishlist references and revert completed upgrades
+    db.prepare("UPDATE wishlist_items SET media_item_id = NULL, status = 'active', completed_at = NULL WHERE media_item_id = ? AND reason = 'upgrade' AND status = 'completed'").run(id)
+    db.prepare('UPDATE wishlist_items SET media_item_id = NULL WHERE media_item_id = ? AND media_item_id IS NOT NULL').run(id)
 
     // Delete associated data
     db.prepare('DELETE FROM media_item_versions WHERE media_item_id = ?').run(id)
