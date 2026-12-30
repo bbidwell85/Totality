@@ -12,7 +12,7 @@ export type { ConnectionTestResult }
 export type { MediaIssue }
 
 // Provider types supported by the application
-export type ProviderType = 'plex' | 'jellyfin' | 'emby' | 'kodi' | 'kodi-local' | 'kodi-mysql' | 'local' | 'mediamonkey'
+export type ProviderType = 'plex'
 
 // Credentials for different provider types
 export interface ProviderCredentials {

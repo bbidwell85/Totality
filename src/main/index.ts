@@ -71,7 +71,6 @@ import { registerQualityHandlers } from './ipc/quality'
 import { registerSeriesHandlers } from './ipc/series'
 import { registerCollectionHandlers } from './ipc/collections'
 import { registerSourceHandlers } from './ipc/sources'
-import { registerJellyfinHandlers } from './ipc/jellyfin'
 import { registerMusicHandlers } from './ipc/music'
 import { registerWishlistHandlers } from './ipc/wishlist'
 import { registerMonitoringHandlers } from './ipc/monitoring'
@@ -79,7 +78,6 @@ import { registerNotificationHandlers } from './ipc/notifications'
 import { registerTaskQueueHandlers } from './ipc/taskQueue'
 import { registerLoggingHandlers } from './ipc/logging'
 import { registerAutoUpdateHandlers } from './ipc/autoUpdate'
-import { registerMoodHandlers, setMoodMainWindow } from './ipc/mood'
 import { registerBarcodeHandlers } from './ipc/barcode'
 import { registerMediaIssueHandlers } from './ipc/mediaIssues'
 import { getLiveMonitoringService } from './services/LiveMonitoringService'
@@ -545,7 +543,6 @@ app.whenReady().then(async () => {
     registerSeriesHandlers()
     registerCollectionHandlers()
     registerSourceHandlers()
-    registerJellyfinHandlers()
     registerMusicHandlers()
     registerWishlistHandlers()
     registerMonitoringHandlers()
@@ -553,7 +550,6 @@ app.whenReady().then(async () => {
     registerTaskQueueHandlers()
     registerLoggingHandlers()
     registerAutoUpdateHandlers()
-    registerMoodHandlers()
     registerBarcodeHandlers()
     registerMediaIssueHandlers()
     registerWebAccessHandlers()
@@ -605,7 +601,6 @@ app.whenReady().then(async () => {
       getLoggingService().setMainWindow(win)
       autoUpdateService.setMainWindow(win)
       getWishlistCompletionService().setMainWindow(win)
-      setMoodMainWindow(win)
     }
 
     // Load persisted history and re-enqueue any tasks that were pending at last quit

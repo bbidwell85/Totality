@@ -6,7 +6,7 @@
 
 import { useState, useEffect, useRef, useCallback, type ReactNode } from 'react'
 import { SETTING_KEYS } from '../../../../shared/settingKeys'
-import { Search, X, Home, Film, Tv, Music, Tags, ListChecks, Star, Settings, RefreshCw, Disc3, User, ArrowLeft, ArrowRight, Activity, Loader2, Minus, Square, Copy } from 'lucide-react'
+import { Search, X, Home, Film, Tv, Music, ListChecks, Star, Settings, RefreshCw, Disc3, User, ArrowLeft, ArrowRight, Activity, Loader2, Minus, Square, Copy } from 'lucide-react'
 import { useSources } from '../../contexts/SourceContext'
 import { useWishlist } from '../../contexts/WishlistContext'
 import { useNavigation } from '../../contexts/NavigationContext'
@@ -32,11 +32,9 @@ interface TopBarProps {
   onOpenSettings: () => void
   onToggleCompleteness: () => void
   onToggleWishlist: () => void
-  onToggleMoodSync: () => void
   onToggleTaskQueue: () => void
   showCompletenessPanel: boolean
   showWishlistPanel: boolean
-  showMoodSyncPanel: boolean
   showTaskQueuePanel: boolean
   isAutoRefreshing?: boolean
   hasMovies?: boolean
@@ -79,11 +77,9 @@ export function TopBar({
   onOpenSettings,
   onToggleCompleteness,
   onToggleWishlist,
-  onToggleMoodSync,
   onToggleTaskQueue,
   showCompletenessPanel,
   showWishlistPanel,
-  showMoodSyncPanel,
   showTaskQueuePanel,
   isAutoRefreshing = false,
   hasMovies = false,
@@ -187,14 +183,13 @@ export function TopBar({
       if (e.key === 'Escape') {
         if (showCompletenessPanel) { onToggleCompleteness(); return }
         if (showWishlistPanel) { onToggleWishlist(); return }
-        if (showMoodSyncPanel) { onToggleMoodSync(); return }
         if (showTaskQueuePanel) { onToggleTaskQueue(); return }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onOpenSettings, onToggleCompleteness, onToggleWishlist, onToggleMoodSync, onToggleTaskQueue, showCompletenessPanel, showWishlistPanel, showMoodSyncPanel, showTaskQueuePanel])
+  }, [onOpenSettings, onToggleCompleteness, onToggleWishlist, onToggleTaskQueue, showCompletenessPanel, showWishlistPanel, showTaskQueuePanel])
 
   // Clear search debounce on unmount
   useEffect(() => {
@@ -758,22 +753,6 @@ export function TopBar({
                   style={{ backgroundColor: themeAccentColor }}
                 />
               )}
-            </button>
-          </Tooltip>
-
-          {/* Tag Sync Panel Toggle */}
-          <Tooltip label="Tag Sync">
-            <button
-              onClick={onToggleMoodSync}
-              className={`relative p-2 rounded-lg transition-colors ${
-                showMoodSyncPanel
-                  ? 'bg-white text-black'
-                  : 'text-white hover:bg-white/10'
-              }`}
-              aria-label="Toggle tag sync panel"
-              aria-pressed={showMoodSyncPanel}
-            >
-              <Tags className="w-5 h-5" />
             </button>
           </Tooltip>
 

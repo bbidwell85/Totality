@@ -13,10 +13,6 @@ import { getErrorMessage } from './utils/errorUtils'
 
 import { BrowserWindow } from 'electron'
 import * as chokidar from 'chokidar'
-import * as path from 'path'
-import * as fs from 'fs'
-import { exec } from 'child_process'
-import { promisify } from 'util'
 import { getDatabase } from '../database/getDatabase'
 import { getSourceManager } from './SourceManager'
 import { getLoggingService } from './LoggingService'
@@ -35,72 +31,6 @@ import {
   ChangedItem,
 } from '../types/monitoring'
 import { SETTING_KEYS } from '../../shared/settingKeys'
-
-// Media file extensions to watch
-const MEDIA_EXTENSIONS = new Set([
-  // Video
-  '.mkv', '.mp4', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.mpg', '.mpeg', '.ts', '.m2ts',
-  // Audio
-  '.mp3', '.flac', '.m4a', '.aac', '.ogg', '.wav', '.wma', '.alac', '.aiff', '.opus',
-])
-
-const execAsync = promisify(exec)
-
-/**
- * Cache of Windows network drive letters, detected once at startup via wmic.
- * DriveType 4 = "Network Drive" in Win32_LogicalDisk.
- */
-let networkDriveLetters: Set<string> = new Set()
-
-async function detectWindowsNetworkDrivesAsync(): Promise<void> {
-  if (process.platform !== 'win32') return
-  try {
-    const { stdout } = await execAsync('wmic logicaldisk get DeviceID,DriveType', {
-      encoding: 'utf-8',
-      timeout: 5000,
-      windowsHide: true,
-    })
-    // Output looks like:
-    // DeviceID  DriveType
-    // C:        3
-    // Z:        4
-    const detected = new Set<string>()
-    for (const line of stdout.split('\n')) {
-      const match = line.match(/^([A-Z]):?\s+(\d+)/)
-      if (match && match[2] === '4') {
-        detected.add(match[1])
-      }
-    }
-    networkDriveLetters = detected
-  } catch {
-    // wmic unavailable or timed out — fall back to empty set (treat all drives as local)
-  }
-}
-
-/**
- * Detect if a path is likely a network/NAS path where native watchers are unreliable.
- * On Windows, uses wmic to detect actual mapped network drives instead of guessing by letter.
- */
-export function isNetworkPath(filePath: string): boolean {
-  // Windows UNC paths: \\server\share
-  if (filePath.startsWith('\\\\')) return true
-
-  // Windows mapped drives — check actual drive type from cached wmic result
-  if (process.platform === 'win32') {
-    const driveLetter = filePath.match(/^([A-Za-z]):/)?.[1]?.toUpperCase()
-    if (driveLetter && networkDriveLetters.has(driveLetter)) {
-      return true
-    }
-  }
-
-  // Linux/Mac network mounts
-  if (filePath.startsWith('/mnt/') || filePath.startsWith('/Volumes/') ||
-      filePath.includes('/smb/') || filePath.includes('/nfs/')) {
-    return true
-  }
-
-  return false
-}
 
 export class LiveMonitoringService {
   private config: MonitoringConfig = { ...DEFAULT_MONITORING_CONFIG }
@@ -121,22 +51,14 @@ export class LiveMonitoringService {
 
   // Timing constants
   private static readonly MIN_POLL_INTERVAL_MS = 30000 // Minimum 30s between polls
-  private static readonly FILE_CHANGE_DEBOUNCE_MS = 2000 // Wait 2s after last file change
   private static readonly STARTUP_DELAY_MS = 5000 // Delay before starting monitoring on app launch
   private static readonly FIRST_POLL_DELAY_MS = 5000 // Delay before first poll after starting
-  private static readonly NETWORK_POLL_INTERVAL_MS = 10000 // 10s polling interval for network paths
-  private static readonly WRITE_STABILITY_THRESHOLD_MS = 2000 // Wait for file writes to stabilize
-  private static readonly CHOKIDAR_POLL_INTERVAL_MS = 500 // Poll interval for chokidar awaitWriteFinish
-  private static readonly MAX_REASONABLE_CHANGES = 50 // Max file changes to process at once
   private static readonly POLL_TIMEOUT_MS = 120000 // 2-minute timeout for polling a source
 
   /**
    * Initialize the monitoring service
    */
   async initialize(): Promise<void> {
-    // Detect network drives early (async, non-blocking)
-    await detectWindowsNetworkDrivesAsync()
-
     const db = getDatabase()
     const enabled = db.getSetting(SETTING_KEYS.monitoring_enabled)
     this.config.enabled = enabled === 'true'
@@ -148,7 +70,7 @@ export class LiveMonitoringService {
     this.config.pauseDuringManualScan = pauseDuringManualScan !== 'false' // Default true
 
     // Load per-provider intervals
-    const providerTypes: ProviderType[] = ['plex', 'jellyfin', 'emby', 'kodi', 'kodi-local', 'kodi-mysql', 'local', 'mediamonkey']
+    const providerTypes: ProviderType[] = ['plex']
     for (const provider of providerTypes) {
       const interval = db.getSetting(`monitoring_interval_${provider}`)
       if (interval) {
@@ -369,472 +291,14 @@ export class LiveMonitoringService {
   /**
    * Start monitoring a specific source
    */
-  private startMonitoringSource(sourceId: string, sourceType: ProviderType, connectionConfig: string): void {
-    const isLocalSource = sourceType === 'local' || sourceType === 'kodi-local'
-
-    if (isLocalSource) {
-      this.startFileWatcher(sourceId, sourceType, connectionConfig)
-    } else {
-      this.startPolling(sourceId, sourceType)
-    }
-  }
-
-  /**
-   * Start file system watching for a local source using chokidar
-   * Uses polling for network paths to ensure reliability
-   */
-  private startFileWatcher(sourceId: string, sourceType: ProviderType, connectionConfig: string): void {
-    try {
-      const config = JSON.parse(connectionConfig)
-      let watchPath: string | undefined
-
-      if (sourceType === 'local') {
-        watchPath = config.folderPath
-      } else if (sourceType === 'kodi-local') {
-        // For kodi-local, we watch the database file for changes
-        watchPath = config.databasePath
-      }
-
-      if (!watchPath) {
-        console.log(`[LiveMonitoring] No path to watch for ${sourceId}`)
-        return
-      }
-
-      // Get source display name for debug output
-      const db = getDatabase()
-      const source = db.getMediaSourceById(sourceId)
-      const sourceName = source?.display_name || config.name || sourceId
-
-      // Determine if we should use polling (for network paths)
-      const usePolling = isNetworkPath(watchPath)
-
-      console.log(`[LiveMonitoring] Starting file watcher for ${sourceName} (usePolling: ${usePolling})`)
-      this.emitDebugEvent('info', `Starting file watcher: ${sourceName} (${usePolling ? 'polling' : 'native'})`)
-
-      const watcher = chokidar.watch(watchPath, {
-        ignored: /(^|[/\\])\./, // Ignore hidden files (starting with dot)
-        persistent: true,
-        ignoreInitial: true,
-        awaitWriteFinish: {
-          stabilityThreshold: LiveMonitoringService.WRITE_STABILITY_THRESHOLD_MS,
-          pollInterval: LiveMonitoringService.CHOKIDAR_POLL_INTERVAL_MS,
-        },
-        usePolling,
-        interval: usePolling ? LiveMonitoringService.NETWORK_POLL_INTERVAL_MS : undefined,
-        binaryInterval: usePolling ? LiveMonitoringService.NETWORK_POLL_INTERVAL_MS : undefined,
-      })
-
-      watcher.on('add', (filePath) => {
-        try {
-          if (this.isMediaFile(filePath)) {
-            this.handleFileChange(sourceId, 'add', filePath)
-          }
-        } catch (error) {
-          console.error(`[LiveMonitoring] Error handling file add for ${sourceName}:`, error)
-        }
-      })
-
-      watcher.on('change', (filePath) => {
-        try {
-          if (this.isMediaFile(filePath)) {
-            this.handleFileChange(sourceId, 'change', filePath)
-          }
-        } catch (error) {
-          console.error(`[LiveMonitoring] Error handling file change for ${sourceName}:`, error)
-        }
-      })
-
-      watcher.on('unlink', (filePath) => {
-        try {
-          if (this.isMediaFile(filePath)) {
-            this.handleFileChange(sourceId, 'unlink', filePath)
-          }
-        } catch (error) {
-          console.error(`[LiveMonitoring] Error handling file unlink for ${sourceName}:`, error)
-        }
-      })
-
-      watcher.on('error', (error) => {
-        console.error(`[LiveMonitoring] Watcher error for ${sourceName}:`, error)
-        this.emitDebugEvent('error', `[${sourceName}] Watcher error: ${getErrorMessage(error) || error}`)
-        try {
-          this.handleWatcherError(sourceId, sourceType, watchPath!)
-        } catch (handlerError) {
-          console.error(`[LiveMonitoring] Error in watcher error handler for ${sourceName}:`, handlerError)
-        }
-      })
-
-      watcher.on('ready', () => {
-        console.log(`[LiveMonitoring] Watcher ready for ${sourceName}`)
-        this.emitDebugEvent('info', `[${sourceName}] File watcher ready`)
-      })
-
-      this.fileWatchers.set(sourceId, watcher)
-    } catch (error) {
-      console.error(`[LiveMonitoring] Failed to start watcher for ${sourceId}:`, error)
-    }
-  }
-
-  /**
-   * Check if a file is a media file based on extension
-   */
-  private isMediaFile(filePath: string): boolean {
-    const ext = path.extname(filePath).toLowerCase()
-    return MEDIA_EXTENSIONS.has(ext)
-  }
-
-  /**
-   * Handle watcher error by falling back to polling
-   */
-  private handleWatcherError(sourceId: string, sourceType: ProviderType, _watchPath: string): void {
-    // Close the failed watcher (fire-and-forget with error logging)
-    const watcher = this.fileWatchers.get(sourceId)
-    if (watcher) {
-      this.fileWatchers.delete(sourceId) // Remove from map first to prevent double-close
-      watcher.close().catch((err) => {
-        console.error(`[LiveMonitoring] Error closing failed watcher for ${sourceId}:`, err)
-      })
-    }
-
-    // Clear any pending debounce timer for this source
-    const debounceTimer = this.fileChangeDebounce.get(sourceId)
-    if (debounceTimer) {
-      clearTimeout(debounceTimer)
-      this.fileChangeDebounce.delete(sourceId)
-    }
-    this.pendingFileChanges.delete(sourceId)
-
-    console.log(`[LiveMonitoring] Watcher failed for ${sourceId}, falling back to polling`)
-
-    // Fall back to polling for this source
+  private startMonitoringSource(sourceId: string, sourceType: ProviderType, _connectionConfig: string): void {
     this.startPolling(sourceId, sourceType)
   }
 
-  /**
-   * Handle a file system change event
-   */
-  private handleFileChange(sourceId: string, event: 'add' | 'change' | 'unlink', filePath: string): void {
-    // Skip all file changes during manual scan to avoid interference
-    if (this.shouldPause()) {
-      return
-    }
-
-    // Get source name for debug output
-    const db = getDatabase()
-    const source = db.getMediaSourceById(sourceId)
-    const sourceName = source?.display_name || sourceId
-
-    console.log(`[LiveMonitoring] File ${event}: ${path.basename(filePath)}`)
-    const fileName = path.basename(filePath)
-    this.emitDebugEvent(event === 'unlink' ? 'removed' : 'info', `[${sourceName}] File ${event}: ${fileName}`)
-
-    // Track pending changes
-    if (!this.pendingFileChanges.has(sourceId)) {
-      this.pendingFileChanges.set(sourceId, new Set())
-    }
-    this.pendingFileChanges.get(sourceId)!.add(filePath)
-
-    // Debounce - wait for changes to settle
-    if (this.fileChangeDebounce.has(sourceId)) {
-      clearTimeout(this.fileChangeDebounce.get(sourceId)!)
-    }
-
-    this.fileChangeDebounce.set(
-      sourceId,
-      setTimeout(() => this.processFileChanges(sourceId), LiveMonitoringService.FILE_CHANGE_DEBOUNCE_MS)
-    )
-  }
-
-  /**
-   * Process accumulated file changes for a source
-   */
-  private async processFileChanges(sourceId: string): Promise<void> {
-    const changes = this.pendingFileChanges.get(sourceId)
-    if (!changes || changes.size === 0) return
-
-    // Clear pending changes immediately to prevent re-processing
-    const changedFiles = Array.from(changes)
-    this.pendingFileChanges.delete(sourceId)
-    this.fileChangeDebounce.delete(sourceId)
-
-    try {
-      // Check if manual scan is in progress
-      if (this.shouldPause()) {
-        console.log(`[LiveMonitoring] Manual scan in progress, discarding ${changedFiles.length} file changes for ${sourceId}`)
-        return
-      }
-
-      // Safety check: if too many files changed at once, it's probably from scan interference
-      // Normal user operations would be adding/removing a few files at a time
-      if (changedFiles.length > LiveMonitoringService.MAX_REASONABLE_CHANGES) {
-        console.log(`[LiveMonitoring] Too many file changes (${changedFiles.length}), likely scan interference - skipping`)
-        return
-      }
-
-      console.log(`[LiveMonitoring] Processing ${changedFiles.length} file changes for ${sourceId}`)
-      getLoggingService().verbose('[LiveMonitoring]',
-        `Processing file changes for ${sourceId}`,
-        changedFiles.map(f => path.basename(f)).join(', '))
-
-      // Use targeted file scanning (much faster than full scan)
-      await this.checkSourceWithTargetedFiles(sourceId, changedFiles)
-    } catch (error) {
-      console.error(`[LiveMonitoring] Error processing file changes for ${sourceId}:`, error)
-    }
-  }
 
   /**
    * Check a source using targeted file scanning (for file watcher changes)
    */
-  private async checkSourceWithTargetedFiles(sourceId: string, filePaths: string[]): Promise<SourceChangeEvent[]> {
-    const sourceManager = getSourceManager()
-    const db = getDatabase()
-
-    // Get source info
-    const source = db.getMediaSourceById(sourceId)
-    if (!source) {
-      console.log(`[LiveMonitoring] Source ${sourceId} not found`)
-      return []
-    }
-
-    // Get libraries for this source
-    type LibraryInfo = { libraryId: string; libraryName: string; libraryType: string; isEnabled: boolean; lastScanAt: string | null; itemsScanned: number }
-    const libraries = db.getSourceLibraries(sourceId) as LibraryInfo[]
-    const enabledLibraries = libraries.filter((lib: LibraryInfo) => lib.isEnabled)
-
-    const events: SourceChangeEvent[] = []
-
-    // Determine which library the files belong to (for local sources, usually just one library)
-    for (const library of enabledLibraries) {
-      try {
-        // Run targeted scan with specific files
-        const result = await sourceManager.scanTargetedFiles(
-          sourceId,
-          library.libraryId,
-          filePaths,
-          () => {} // Silent progress
-        )
-
-        console.log(`[LiveMonitoring] Scan result for ${library.libraryId}: success=${result.success}, added=${result.itemsAdded}, updated=${result.itemsUpdated}, removed=${result.itemsRemoved}`)
-
-        // Check for changes
-        if (result.success && (result.itemsAdded > 0 || result.itemsUpdated > 0 || result.itemsRemoved > 0)) {
-          // Build list of changed items
-          const changedItems: ChangedItem[] = []
-
-          // Look up the actual items that were changed by their file paths
-          if (result.itemsAdded > 0 || result.itemsUpdated > 0) {
-            // Determine if this is a music library
-            const libraryType = library.libraryId.split(':')[0]
-            const isMusic = libraryType === 'music'
-
-            // Only look up files that still exist (added/updated, not deleted)
-            const existingFiles = filePaths.filter(fp => {
-              try {
-                return fs.existsSync(fp)
-              } catch {
-                return false
-              }
-            })
-
-            if (isMusic) {
-              // Look up each track by its file path
-              for (const filePath of existingFiles) {
-                const track = db.getMusicTrackByPath(filePath)
-                if (track) {
-                  // Get album artwork if available
-                  let posterUrl: string | undefined
-                  if (track.album_id) {
-                    const album = db.getMusicAlbumById(track.album_id)
-                    posterUrl = album?.thumb_url || undefined
-                  }
-
-                  changedItems.push({
-                    id: track.id?.toString() || '',
-                    title: track.title,
-                    type: 'track',
-                    artistName: track.artist_name || undefined,
-                    posterUrl,
-                  })
-                }
-              }
-            } else {
-              // Look up each video item by its file path
-              for (const filePath of existingFiles) {
-                const item = db.getMediaItemByPath(filePath)
-                if (item) {
-                  changedItems.push({
-                    id: item.id?.toString() || '',
-                    title: item.title,
-                    type: item.type as 'movie' | 'episode',
-                    year: item.year || undefined,
-                    posterUrl: item.poster_url || undefined,
-                    seriesTitle: item.series_title || undefined,
-                  })
-                }
-              }
-            }
-          }
-
-          // Determine change type
-          let changeType: 'added' | 'updated' | 'removed' | 'mixed' = 'added'
-          if (result.itemsRemoved > 0 && result.itemsAdded === 0 && result.itemsUpdated === 0) {
-            changeType = 'removed'
-          } else if (result.itemsAdded > 0 && result.itemsUpdated > 0) {
-            changeType = 'mixed'
-          } else if (result.itemsUpdated > 0) {
-            changeType = 'updated'
-          }
-
-          const totalChanges = result.itemsAdded + result.itemsUpdated + result.itemsRemoved
-
-          const event: SourceChangeEvent = {
-            sourceId,
-            sourceName: source.display_name,
-            sourceType: source.source_type as ProviderType,
-            libraryId: library.libraryId,
-            libraryName: library.libraryName,
-            changeType,
-            itemCount: totalChanges,
-            items: changedItems,
-            detectedAt: new Date().toISOString(),
-          }
-
-          events.push(event)
-
-          // Build notification message
-          const parts: string[] = []
-          if (result.itemsAdded > 0) {
-            parts.push(`${result.itemsAdded} new`)
-          }
-          if (result.itemsUpdated > 0) {
-            parts.push(`${result.itemsUpdated} updated`)
-          }
-          if (result.itemsRemoved > 0) {
-            parts.push(`${result.itemsRemoved} removed`)
-          }
-          const changeDescription = parts.join(', ')
-
-          // Emit debug events for detected changes
-          if (result.itemsAdded > 0) {
-            for (const item of changedItems.slice(0, result.itemsAdded)) {
-              this.emitDebugEvent('added', `[${source.display_name}] Added: ${item.title}`)
-            }
-          }
-          if (result.itemsUpdated > 0) {
-            this.emitDebugEvent('info', `[${source.display_name}] ${result.itemsUpdated} item(s) updated in ${library.libraryName}`)
-          }
-          if (result.itemsRemoved > 0) {
-            this.emitDebugEvent('removed', `[${source.display_name}] ${result.itemsRemoved} item(s) removed from ${library.libraryName}`)
-          }
-
-          console.log(`[LiveMonitoring] Targeted scan complete for ${library.libraryName}: ${changeDescription}`)
-
-          // Create notification for library changes
-          if (totalChanges > 0) {
-            try {
-              // Build detailed message with item names
-              const itemNames = changedItems.slice(0, 3).map(item => {
-                if (item.type === 'episode' && item.seriesTitle) {
-                  return `${item.seriesTitle} — ${item.title}`
-                }
-                return item.title
-              })
-              const detailSuffix = changedItems.length > 3 ? ` and ${changedItems.length - 3} more` : ''
-              const detailMessage = itemNames.length > 0
-                ? `${source.display_name}: ${changeDescription} — ${itemNames.join(', ')}${detailSuffix}`
-                : `${source.display_name}: ${changeDescription}`
-
-              getDatabase().createNotification({
-                type: 'source_change',
-                title: 'Library updated',
-                message: detailMessage,
-                sourceId,
-                sourceName: source.display_name,
-                itemCount: totalChanges,
-              })
-              emitNotificationCreated()
-            } catch { /* ignore */ }
-          }
-        }
-      } catch (error) {
-        console.error(`[LiveMonitoring] Error in targeted scan for library ${library.libraryId}:`, error)
-      }
-    }
-
-    // Emit library:updated for each event type so Dashboard/MediaBrowser refresh
-    if (events.length > 0) {
-      const hasMusicChanges = events.some(e => {
-        const libType = e.libraryId?.split(':')[0]
-        return libType === 'music'
-      })
-      const hasMediaChanges = events.some(e => {
-        const libType = e.libraryId?.split(':')[0]
-        return libType !== 'music'
-      })
-      if (hasMediaChanges) {
-        this.sendToRenderer('library:updated', { type: 'media' })
-      }
-      if (hasMusicChanges) {
-        this.sendToRenderer('library:updated', { type: 'music' })
-      }
-    }
-
-    // Notify renderer
-    this.sendToRenderer('monitoring:sourceChecked', {
-      sourceId,
-      hasChanges: events.length > 0,
-    })
-
-    // Check for quality upgrades after items were updated
-    if (events.some((e) => e.changeType === 'updated' || e.changeType === 'mixed')) {
-      try {
-        const db = getDatabase()
-        const scanStart = events.reduce((earliest, e) => e.detectedAt < earliest ? e.detectedAt : earliest, events[0].detectedAt)
-        const videoUpgrades = db.getRecentlyUpgraded(1)
-          .filter((u: { upgraded_at: string }) => u.upgraded_at >= scanStart)
-          .map((u: { title: string; previous_quality_tier: string; quality_tier: string }) =>
-            `${u.title}: ${u.previous_quality_tier} → ${u.quality_tier}`)
-        const musicUpgrades = db.getRecentlyUpgradedMusic(1)
-          .filter((u: { upgraded_at: string }) => u.upgraded_at >= scanStart)
-          .map((u: { title: string; artist_name: string; previous_quality_tier: string; quality_tier: string }) =>
-            `${u.title} (${u.artist_name}): ${u.previous_quality_tier} → ${u.quality_tier}`)
-        const allUpgrades = [...videoUpgrades, ...musicUpgrades]
-        if (allUpgrades.length > 0) {
-          const summaries = allUpgrades.slice(0, 5)
-          const message = allUpgrades.length <= 5
-            ? summaries.join(', ')
-            : `${summaries.join(', ')} + ${allUpgrades.length - 5} more`
-          db.createNotification({
-            type: 'info',
-            title: `${allUpgrades.length} quality upgrade${allUpgrades.length !== 1 ? 's' : ''} detected`,
-            message,
-            sourceId,
-            sourceName: source.display_name,
-            itemCount: allUpgrades.length,
-          })
-          emitNotificationCreated()
-        }
-      } catch (err) {
-        console.error('[LiveMonitoring] Failed to check upgrades:', err)
-      }
-    }
-
-    // Check wishlist for auto-completion after items were added or updated
-    if (events.some((e) => e.changeType === 'added' || e.changeType === 'updated' || e.changeType === 'mixed')) {
-      getWishlistCompletionService().checkAndComplete().catch((err) => {
-        console.error('[LiveMonitoring] Wishlist completion check failed:', getErrorMessage(err))
-      })
-    }
-
-    // Auto-analyze affected series/collections after changes detected
-    if (events.length > 0) {
-      this.autoAnalyzeCompleteness(sourceId, events)
-    }
-
-    return events
-  }
-
   /**
    * Start polling for a remote source
    */
@@ -1221,8 +685,7 @@ export class LiveMonitoringService {
         }
       }
 
-      // For other providers, always scan (no lightweight check available)
-      return true
+      return false
     } catch {
       // On error, skip scan rather than doing expensive full scan
       return false
@@ -1245,23 +708,6 @@ export class LiveMonitoringService {
       if (provider instanceof PlexProvider) {
         return provider.scanMusicLibrary(libraryId)
       }
-    } else if (sourceType === 'jellyfin' || sourceType === 'emby') {
-      const { JellyfinEmbyBase } = await import('../providers/jellyfin-emby/JellyfinEmbyBase')
-      if (provider instanceof JellyfinEmbyBase) {
-        return provider.scanMusicLibrary(libraryId)
-      }
-    } else if (sourceType === 'kodi') {
-      const { KodiProvider } = await import('../providers/kodi/KodiProvider')
-      if (provider instanceof KodiProvider) {
-        return provider.scanMusicLibrary()
-      }
-    } else if (sourceType === 'kodi-local') {
-      const { KodiLocalProvider } = await import('../providers/kodi/KodiLocalProvider')
-      if (provider instanceof KodiLocalProvider) {
-        return provider.scanMusicLibrary()
-      }
-    } else if (sourceType === 'local' || sourceType === 'mediamonkey') {
-      return provider.scanLibrary(libraryId)
     }
 
     return { success: false, itemsScanned: 0, itemsAdded: 0, itemsUpdated: 0, itemsRemoved: 0, errors: [`Music scanning not supported for ${sourceType}`], durationMs: 0 }

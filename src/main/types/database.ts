@@ -1,7 +1,7 @@
 // Database type definitions
 
 // Provider types supported by the application
-export type ProviderType = 'plex' | 'jellyfin' | 'emby' | 'kodi' | 'kodi-local' | 'kodi-mysql' | 'local' | 'mediamonkey'
+export type ProviderType = 'plex'
 
 // Syncable tag fields on music tracks
 export type SyncField = 'mood' | 'genre'

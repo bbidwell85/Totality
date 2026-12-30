@@ -4,12 +4,10 @@ import { z } from 'zod'
 import { getDatabase } from '../database/getDatabase'
 import { getQualityAnalyzer } from '../services/QualityAnalyzer'
 import { getTMDBService } from '../services/TMDBService'
-import { invalidateNfsMappingsCache } from '../providers/kodi/KodiDatabaseSchema'
-import { getErrorMessage, isNodeError } from './utils'
 import { safeSend } from './utils/safeSend'
 import fs from 'fs/promises'
 import type { MediaItem } from '../types/database'
-import { validateInput, PositiveIntSchema, NonEmptyStringSchema, SettingKeySchema, SettingValueSchema, MediaItemFiltersSchema, TVShowFiltersSchema, MediaItemSchema, QualityScoreSchema, NfsMappingsSchema, ExportCSVOptionsSchema, AddExclusionSchema, OptionalSourceIdSchema, FilePathSchema, LetterOffsetSchema } from '../validation/schemas'
+import { validateInput, PositiveIntSchema, NonEmptyStringSchema, SettingKeySchema, SettingValueSchema, MediaItemFiltersSchema, TVShowFiltersSchema, MediaItemSchema, QualityScoreSchema, ExportCSVOptionsSchema, AddExclusionSchema, OptionalSourceIdSchema, LetterOffsetSchema } from '../validation/schemas'
 import { SETTING_KEYS } from '../../shared/settingKeys'
 
 /**
@@ -230,64 +228,6 @@ export function registerDatabaseHandlers() {
     } catch (error) {
       console.error('Error getting all settings:', error)
       throw error
-    }
-  })
-
-  // NFS Mount Mappings (for Kodi NFS path conversion)
-  ipcMain.handle('settings:getNfsMappings', async () => {
-    try {
-      const json = db.getSetting(SETTING_KEYS.nfs_mount_mappings)
-      return json ? JSON.parse(json) : {}
-    } catch (error) {
-      console.error('Error getting NFS mappings:', error)
-      return {}
-    }
-  })
-
-  ipcMain.handle('settings:setNfsMappings', async (_event, mappings: unknown) => {
-    try {
-      const validMappings = validateInput(NfsMappingsSchema, mappings, 'settings:setNfsMappings')
-      await db.setSetting(SETTING_KEYS.nfs_mount_mappings, JSON.stringify(validMappings))
-      invalidateNfsMappingsCache()
-      return true
-    } catch (error) {
-      console.error('Error setting NFS mappings:', error)
-      throw error
-    }
-  })
-
-  ipcMain.handle('settings:testNfsMapping', async (_event, nfsPath: unknown, localPath: unknown) => {
-    validateInput(NonEmptyStringSchema, nfsPath, 'settings:testNfsMapping')
-    const validLocalPath = validateInput(FilePathSchema, localPath, 'settings:testNfsMapping')
-    try {
-      const stats = await fs.stat(validLocalPath)
-      if (!stats.isDirectory()) {
-        return { success: false, error: `Path is not a directory: ${validLocalPath}` }
-      }
-
-      const entries = await fs.readdir(validLocalPath, { withFileTypes: true })
-      const folderCount = entries.filter(e => e.isDirectory()).length
-      const fileCount = entries.filter(e => e.isFile()).length
-
-      return {
-        success: true,
-        folderCount,
-        fileCount,
-        message: `Found ${entries.length} items (${folderCount} folders, ${fileCount} files)`
-      }
-    } catch (error: unknown) {
-      // Provide user-friendly error messages
-      let errorMessage = getErrorMessage(error) || `Unable to access: ${validLocalPath}`
-      if (isNodeError(error)) {
-        if (error.code === 'ENOENT') {
-          errorMessage = `Path does not exist: ${validLocalPath}`
-        } else if (error.code === 'EACCES') {
-          errorMessage = `Permission denied: ${validLocalPath}`
-        } else if (error.code === 'ENOTDIR') {
-          errorMessage = `Not a directory: ${validLocalPath}`
-        }
-      }
-      return { success: false, error: errorMessage }
     }
   })
 

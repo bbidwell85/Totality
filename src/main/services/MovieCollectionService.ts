@@ -408,14 +408,10 @@ export class MovieCollectionService extends CancellableOperation {
     await tmdb.initialize()
 
     // Check source type for special handling
-    let isLocalSource = false
+    const isLocalSource = false
     let isPlexSource = false
     if (sourceId) {
       const source = db.getMediaSourceById(sourceId)
-      if (source && (source.source_type === 'kodi-local' || source.source_type === 'local')) {
-        isLocalSource = true
-        console.log('[MovieCollectionService] Local source detected, will lookup missing TMDB IDs and update artwork')
-      }
       if (source && source.source_type === 'plex') {
         isPlexSource = true
       }

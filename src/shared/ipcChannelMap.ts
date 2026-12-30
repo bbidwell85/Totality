@@ -44,61 +44,16 @@ export const RPC_CHANNEL_MAP: Record<string, string> = {
   plexSelectServerForSource: 'plex:selectServer',
   plexGetServersForSource: 'plex:getServers',
 
-  // Kodi
-  kodiDetectLocal: 'kodi:detectLocal',
-  kodiIsRunning: 'kodi:isRunning',
-  kodiSelectDatabase: 'kodi:selectDatabase',
-  kodiImportCollections: 'kodi:importCollections',
-  kodiGetCollections: 'kodi:getCollections',
-  kodiTestMySQLConnection: 'kodi:testMySQLConnection',
-  kodiDetectMySQLDatabases: 'kodi:detectMySQLDatabases',
-  kodiAuthenticateMySQL: 'kodi:authenticateMySQL',
-
-  // MediaMonkey
-  mediamonkeyDetectLocal: 'mediamonkey:detectLocal',
-  mediamonkeySelectDatabase: 'mediamonkey:selectDatabase',
-  mediamonkeyIsRunning: 'mediamonkey:isRunning',
-
-  // Mood sync
-  moodCheckMediaMonkeyWrite: 'mood:checkMediaMonkeyWrite',
-  moodGetSources: 'mood:getSources',
-  moodGetComparison: 'mood:getComparison',
-  moodSyncToTarget: 'mood:syncToTarget',
-
   // FFprobe
   ffprobeIsAvailable: 'ffprobe:isAvailable',
   ffprobeGetVersion: 'ffprobe:getVersion',
   ffprobeAnalyzeFile: 'ffprobe:analyzeFile',
-  ffprobeSetEnabled: 'ffprobe:setEnabled',
-  ffprobeIsEnabled: 'ffprobe:isEnabled',
-  ffprobeIsAvailableForSource: 'ffprobe:isAvailableForSource',
   ffprobeCanInstall: 'ffprobe:canInstall',
   ffprobeInstall: 'ffprobe:install',
   ffprobeUninstall: 'ffprobe:uninstall',
   ffprobeIsBundled: 'ffprobe:isBundled',
   ffmpegIsAvailable: 'ffmpeg:isAvailable',
   ffprobeCheckForUpdate: 'ffprobe:checkForUpdate',
-
-  // Local Folder
-  localSelectFolder: 'local:selectFolder',
-  localDetectSubfolders: 'local:detectSubfolders',
-  localAddSource: 'local:addSource',
-  localAddSourceWithLibraries: 'local:addSourceWithLibraries',
-
-  // Jellyfin
-  jellyfinDiscoverServers: 'jellyfin:discoverServers',
-  jellyfinTestServerUrl: 'jellyfin:testServerUrl',
-  jellyfinAuthenticateApiKey: 'jellyfin:authenticateApiKey',
-  jellyfinIsQuickConnectEnabled: 'jellyfin:isQuickConnectEnabled',
-  jellyfinInitiateQuickConnect: 'jellyfin:initiateQuickConnect',
-  jellyfinCheckQuickConnectStatus: 'jellyfin:checkQuickConnectStatus',
-  jellyfinCompleteQuickConnect: 'jellyfin:completeQuickConnect',
-  jellyfinAuthenticateCredentials: 'jellyfin:authenticateCredentials',
-
-  // Emby
-  embyDiscoverServers: 'emby:discoverServers',
-  embyTestServerUrl: 'emby:testServerUrl',
-  embyAuthenticateApiKey: 'emby:authenticateApiKey',
 
   // Quality
   qualityAnalyzeAll: 'quality:analyzeAll',
@@ -129,11 +84,6 @@ export const RPC_CHANNEL_MAP: Record<string, string> = {
   getSetting: 'db:getSetting',
   setSetting: 'db:setSetting',
   getAllSettings: 'db:getAllSettings',
-
-  // NFS Mappings
-  getNfsMappings: 'settings:getNfsMappings',
-  setNfsMappings: 'settings:setNfsMappings',
-  testNfsMapping: 'settings:testNfsMapping',
 
   // Database - Data Management
   dbGetPath: 'db:getPath',
@@ -324,8 +274,6 @@ export const EVENT_CHANNEL_MAP: Record<string, string> = {
   onLibraryUpdated: 'library:updated',
   onAutoRefreshStarted: 'scan:autoRefreshStarted',
   onAutoRefreshComplete: 'scan:autoRefreshComplete',
-  onMoodSyncProgress: 'mood:syncProgress',
-  onKodiCollectionProgress: 'kodi:collectionProgress',
   onFFprobeInstallProgress: 'ffprobe:installProgress',
   onQualityAnalysisProgress: 'quality:analysisProgress',
   onSettingsChanged: 'settings:changed',
@@ -361,12 +309,10 @@ export const WEB_DENIED_CHANNELS = new Set([
   'db:import',
   'db:getPath',
   'sources:scanItem',
-  'local:selectFolder',
   'logs:export',
   'logs:openLogFolder',
   'wishlist:openStoreLink',
   'wishlist:exportCsv',
-  'mediamonkey:selectDatabase',
   // Auto-update (desktop only)
   'autoUpdate:getState',
   'autoUpdate:checkForUpdates',

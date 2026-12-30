@@ -9,11 +9,9 @@ import {
   Trash2,
   Download,
   RefreshCw,
-  Plus,
   ChevronDown,
   Film,
   Wrench,
-  Network,
   Circle,
 } from 'lucide-react'
 import { Toggle } from '../../ui/Toggle'
@@ -130,25 +128,6 @@ export function ServicesTab() {
   const [updateAvailable, setUpdateAvailable] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
 
-  // NFS Mappings state
-  const [nfsMappings, setNfsMappings] = useState<Record<string, string>>({})
-  const [originalNfsMappings, setOriginalNfsMappings] = useState<Record<string, string>>({})
-  const [newNfsPath, setNewNfsPath] = useState('')
-  const [newLocalPath, setNewLocalPath] = useState('')
-  const [testingMappings, setTestingMappings] = useState<Set<string>>(new Set())
-  const [testResults, setTestResults] = useState<
-    Record<
-      string,
-      {
-        success: boolean
-        error?: string
-        folderCount?: number
-        fileCount?: number
-        message?: string
-      }
-    >
-  >({})
-
   // General state
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
@@ -175,9 +154,8 @@ export function ServicesTab() {
 
   useEffect(() => {
     const tmdbChanged = tmdbApiKey !== originalTmdb
-    const nfsChanged = JSON.stringify(nfsMappings) !== JSON.stringify(originalNfsMappings)
-    setHasChanges(tmdbChanged || nfsChanged)
-  }, [tmdbApiKey, originalTmdb, nfsMappings, originalNfsMappings])
+    setHasChanges(tmdbChanged)
+  }, [tmdbApiKey, originalTmdb])
 
   useEffect(() => {
     const cleanup = window.electronAPI.onFFprobeInstallProgress?.((progress: unknown) => {
@@ -189,12 +167,11 @@ export function ServicesTab() {
   const loadSettings = async () => {
     setIsLoading(true)
     try {
-      const [allSettings, ffAvailable, ffBundled, ffVersion, nfsMaps] = await Promise.all([
+      const [allSettings, ffAvailable, ffBundled, ffVersion] = await Promise.all([
         window.electronAPI.getAllSettings(),
         window.electronAPI.ffprobeIsAvailable(),
         window.electronAPI.ffprobeIsBundled(),
         window.electronAPI.ffprobeGetVersion().catch(() => null),
-        window.electronAPI.getNfsMappings(),
       ])
 
       const tmdb = allSettings.tmdb_api_key || ''
@@ -208,9 +185,6 @@ export function ServicesTab() {
       setFfprobeBundled(ffBundled)
       setFfprobeVersion(ffVersion)
       setFfprobeEnabled(allSettings.ffprobe_enabled === 'true')
-
-      setNfsMappings(nfsMaps || {})
-      setOriginalNfsMappings(nfsMaps || {})
     } catch (error) {
       console.error('Failed to load settings:', error)
     } finally {
@@ -234,64 +208,13 @@ export function ServicesTab() {
   const handleSave = async () => {
     setIsSaving(true)
     try {
-      await Promise.all([
-        window.electronAPI.setSetting('tmdb_api_key', tmdbApiKey),
-        window.electronAPI.setNfsMappings(nfsMappings),
-      ])
+      await window.electronAPI.setSetting('tmdb_api_key', tmdbApiKey)
       setOriginalTmdb(tmdbApiKey)
-      setOriginalNfsMappings({ ...nfsMappings })
       setHasChanges(false)
     } catch (error) {
       console.error('Failed to save settings:', error)
     } finally {
       setIsSaving(false)
-    }
-  }
-
-  const handleAddNfsMapping = () => {
-    if (!newNfsPath.trim() || !newLocalPath.trim()) return
-    setNfsMappings((prev) => ({
-      ...prev,
-      [newNfsPath.trim()]: newLocalPath.trim(),
-    }))
-    setNewNfsPath('')
-    setNewLocalPath('')
-  }
-
-  const handleRemoveNfsMapping = (nfsPath: string) => {
-    setNfsMappings((prev) => {
-      const updated = { ...prev }
-      delete updated[nfsPath]
-      return updated
-    })
-    setTestResults((prev) => {
-      const updated = { ...prev }
-      delete updated[nfsPath]
-      return updated
-    })
-  }
-
-  const handleTestNfsMapping = async (nfsPath: string, localPath: string) => {
-    setTestingMappings((prev) => new Set(prev).add(nfsPath))
-    setTestResults((prev) => {
-      const updated = { ...prev }
-      delete updated[nfsPath]
-      return updated
-    })
-    try {
-      const result = await window.electronAPI.testNfsMapping(nfsPath, localPath)
-      setTestResults((prev) => ({ ...prev, [nfsPath]: result }))
-    } catch (err: unknown) {
-      setTestResults((prev) => ({
-        ...prev,
-        [nfsPath]: { success: false, error: (err as Error).message || 'Test failed' },
-      }))
-    } finally {
-      setTestingMappings((prev) => {
-        const updated = new Set(prev)
-        updated.delete(nfsPath)
-        return updated
-      })
     }
   }
 
@@ -374,7 +297,6 @@ export function ServicesTab() {
       ? 'configured'
       : 'partial'
     : 'not-configured'
-  const nfsConfigured = Object.keys(nfsMappings).length > 0
   const getFFprobeStatusText = () => {
     if (!ffprobeAvailable) return 'Not installed'
     if (!ffprobeEnabled) return 'Installed but disabled'
@@ -552,132 +474,6 @@ export function ServicesTab() {
 
         </div>
       </ServiceCard>
-
-      {/* NFS Mappings Card */}
-      <ServiceCard
-        title="NFS Mount Mappings"
-        description="Map Kodi NFS paths to local mount points"
-        icon={<Network className="w-5 h-5" />}
-        status={nfsConfigured ? 'configured' : 'not-configured'}
-        statusText={
-          nfsConfigured ? `${Object.keys(nfsMappings).length} mapping(s)` : 'No mappings'
-        }
-        expanded={expandedCards.has('nfs')}
-        onToggle={() => toggleCard('nfs')}
-      >
-        <div className="space-y-4">
-          <p className="text-caption text-muted-foreground">
-            Required for FFprobe to analyze files on NFS shares used by Kodi. Maps NFS URLs to local
-            Windows paths.
-          </p>
-
-          {/* Existing Mappings */}
-          {Object.keys(nfsMappings).length > 0 && (
-            <div className="space-y-2">
-              {Object.entries(nfsMappings).map(([nfsPath, localPath]) => {
-                const isTesting = testingMappings.has(nfsPath)
-                const testResult = testResults[nfsPath]
-                return (
-                  <div key={nfsPath} className="space-y-1">
-                    <div className="flex items-center gap-2 p-2.5">
-                      <code className="flex-1 text-caption truncate text-muted-foreground" title={nfsPath}>
-                        nfs://{nfsPath}
-                      </code>
-                      <span className="text-muted-foreground/50">→</span>
-                      <code className="flex-1 text-caption truncate" title={localPath}>
-                        {localPath}
-                      </code>
-                      <button
-                        onClick={() => handleTestNfsMapping(nfsPath, localPath)}
-                        disabled={isTesting}
-                        className="flex items-center gap-1 px-2 py-1 text-caption bg-muted hover:bg-muted/80 rounded transition-colors disabled:opacity-50"
-                        title="Test mapping"
-                      >
-                        {isTesting ? (
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                        ) : (
-                          <RefreshCw className="w-3 h-3" />
-                        )}
-                        Test
-                      </button>
-                      <button
-                        onClick={() => handleRemoveNfsMapping(nfsPath)}
-                        className="p-1 text-muted-foreground hover:text-destructive transition-colors"
-                        title="Remove mapping"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                    {testResult && (
-                      <div
-                        className={`flex items-center gap-2 px-2.5 py-1.5 text-caption rounded-lg ${
-                          testResult.success
-                            ? 'bg-muted/50 text-foreground'
-                            : 'bg-destructive/10 text-destructive'
-                        }`}
-                      >
-                        {testResult.success ? (
-                          <>
-                            <CheckCircle className="w-3.5 h-3.5 shrink-0" />
-                            <span>{testResult.message}</span>
-                          </>
-                        ) : (
-                          <>
-                            <XCircle className="w-3.5 h-3.5 shrink-0" />
-                            <span>{testResult.error}</span>
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-
-          {/* Add New Mapping */}
-          <div className="space-y-2 pt-3 border-t border-border/30">
-            <p className="text-caption font-medium text-muted-foreground">Add new mapping</p>
-            <div className="flex items-end gap-2">
-              <div className="flex-1 space-y-1">
-                <label className="text-caption text-muted-foreground">NFS Path (without nfs://)</label>
-                <Input
-                  type="text"
-                  value={newNfsPath}
-                  onChange={(e) => setNewNfsPath(e.target.value)}
-                  placeholder="nas.local/media"
-                />
-              </div>
-              <div className="flex-1 space-y-1">
-                <label className="text-caption text-muted-foreground">Local Path</label>
-                <Input
-                  type="text"
-                  value={newLocalPath}
-                  onChange={(e) => setNewLocalPath(e.target.value)}
-                  placeholder="Z:\"
-                />
-              </div>
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<Plus className="w-4 h-4" />}
-                onClick={handleAddNfsMapping}
-                disabled={!newNfsPath.trim() || !newLocalPath.trim()}
-              >
-                Add
-              </Button>
-            </div>
-          </div>
-
-          {Object.keys(nfsMappings).length === 0 && (
-            <p className="text-caption text-muted-foreground text-center py-2">
-              No NFS mappings configured. Only needed if you use NFS shares with Kodi.
-            </p>
-          )}
-        </div>
-      </ServiceCard>
-
-      {/* Mood Sync — moved to Library tab */}
 
       {/* Save button */}
       {hasChanges && (

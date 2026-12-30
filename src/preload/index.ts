@@ -124,72 +124,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
 
   // ============================================================================
-  // KODI LOCAL DETECTION
-  // ============================================================================
-
-  // Detect local Kodi installation
-  kodiDetectLocal: () => ipcRenderer.invoke('kodi:detectLocal'),
-  kodiIsRunning: () => ipcRenderer.invoke('kodi:isRunning'),
-  kodiSelectDatabase: () => ipcRenderer.invoke('kodi:selectDatabase'),
-
-  // Detect local MediaMonkey installation
-  mediamonkeyDetectLocal: () => ipcRenderer.invoke('mediamonkey:detectLocal'),
-  mediamonkeySelectDatabase: () => ipcRenderer.invoke('mediamonkey:selectDatabase'),
-  mediamonkeyIsRunning: () => ipcRenderer.invoke('mediamonkey:isRunning'),
-
-  // Mood sync
-  moodCheckMediaMonkeyWrite: (sourceId: string) => ipcRenderer.invoke('mood:checkMediaMonkeyWrite', sourceId),
-  moodGetSources: (field?: 'mood' | 'genre') => ipcRenderer.invoke('mood:getSources', field),
-  moodGetComparison: (args: { sourceOfTruthId: string; field?: 'mood' | 'genre' }) => ipcRenderer.invoke('mood:getComparison', args),
-  moodSyncToTarget: (args: { sourceOfTruthId: string; targetSourceId: string; trackIds?: number[]; mode?: 'overwrite' | 'append'; field?: 'mood' | 'genre' }) =>
-    ipcRenderer.invoke('mood:syncToTarget', args),
-  onMoodSyncProgress: (callback: (progress: { current: number; total: number; currentTrack: string; trackId?: number; status?: 'syncing' | 'done' | 'failed' }) => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, progress: { current: number; total: number; currentTrack: string; trackId?: number; status?: 'done' | 'syncing' }) => callback(progress)
-    ipcRenderer.on('mood:syncProgress', handler)
-    return () => ipcRenderer.removeListener('mood:syncProgress', handler)
-  },
-
-  // Kodi Collections
-  kodiImportCollections: (sourceId: string) => ipcRenderer.invoke('kodi:importCollections', sourceId),
-  kodiGetCollections: (sourceId: string) => ipcRenderer.invoke('kodi:getCollections', sourceId),
-  onKodiCollectionProgress: (callback: (progress: { current: number; total: number; currentItem: string }) => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, progress: { current: number; total: number; currentItem: string }) => callback(progress)
-    ipcRenderer.on('kodi:collectionProgress', handler)
-    return () => ipcRenderer.removeListener('kodi:collectionProgress', handler)
-  },
-
-  // Kodi MySQL/MariaDB Connection
-  kodiTestMySQLConnection: (config: {
-    host: string
-    port?: number
-    username: string
-    password: string
-    databasePrefix?: string
-    ssl?: boolean
-    connectionTimeout?: number
-  }) => ipcRenderer.invoke('kodi:testMySQLConnection', config),
-
-  kodiDetectMySQLDatabases: (config: {
-    host: string
-    port?: number
-    username: string
-    password: string
-    databasePrefix?: string
-  }) => ipcRenderer.invoke('kodi:detectMySQLDatabases', config),
-
-  kodiAuthenticateMySQL: (config: {
-    host: string
-    port?: number
-    username: string
-    password: string
-    displayName: string
-    videoDatabaseName?: string
-    musicDatabaseName?: string
-    databasePrefix?: string
-    ssl?: boolean
-  }) => ipcRenderer.invoke('kodi:authenticateMySQL', config),
-
-  // ============================================================================
   // FFPROBE FILE ANALYSIS
   // ============================================================================
 
@@ -201,17 +135,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Analyze a media file with FFprobe
   ffprobeAnalyzeFile: (filePath: string) => ipcRenderer.invoke('ffprobe:analyzeFile', filePath),
-
-  // Enable/disable FFprobe analysis for a source
-  ffprobeSetEnabled: (sourceId: string, enabled: boolean) =>
-    ipcRenderer.invoke('ffprobe:setEnabled', sourceId, enabled),
-
-  // Check if FFprobe analysis is enabled for a source
-  ffprobeIsEnabled: (sourceId: string) => ipcRenderer.invoke('ffprobe:isEnabled', sourceId),
-
-  // Check if FFprobe is available for a specific source (with reason)
-  ffprobeIsAvailableForSource: (sourceId: string) =>
-    ipcRenderer.invoke('ffprobe:isAvailableForSource', sourceId),
 
   // Check if FFprobe can be auto-installed on this platform
   ffprobeCanInstall: () => ipcRenderer.invoke('ffprobe:canInstall'),
@@ -235,74 +158,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('ffprobe:installProgress', handler)
     return () => ipcRenderer.removeListener('ffprobe:installProgress', handler)
   },
-
-  // ============================================================================
-  // LOCAL FOLDER SOURCE
-  // ============================================================================
-
-  // Open folder picker dialog
-  localSelectFolder: () => ipcRenderer.invoke('local:selectFolder'),
-
-  // Detect subfolders and their media types
-  localDetectSubfolders: (folderPath: string) => ipcRenderer.invoke('local:detectSubfolders', folderPath),
-
-  // Add a local folder as a media source
-  localAddSource: (config: { folderPath: string; displayName: string; mediaType: 'movies' | 'tvshows' | 'music' | 'mixed' }) =>
-    ipcRenderer.invoke('local:addSource', config),
-
-  // Add a local folder with custom library configurations
-  localAddSourceWithLibraries: (config: {
-    folderPath: string
-    displayName: string
-    libraries: Array<{
-      name: string
-      path: string
-      mediaType: 'movies' | 'tvshows' | 'music'
-      enabled: boolean
-    }>
-  }) => ipcRenderer.invoke('local:addSourceWithLibraries', config),
-
-  // ============================================================================
-  // JELLYFIN (Discovery & Quick Connect)
-  // ============================================================================
-
-  // Server Discovery
-  jellyfinDiscoverServers: () => ipcRenderer.invoke('jellyfin:discoverServers'),
-  jellyfinTestServerUrl: (url: string) => ipcRenderer.invoke('jellyfin:testServerUrl', url),
-
-  // API Key Authentication
-  jellyfinAuthenticateApiKey: (serverUrl: string, apiKey: string, displayName: string) =>
-    ipcRenderer.invoke('jellyfin:authenticateApiKey', serverUrl, apiKey, displayName),
-
-  // Quick Connect
-  jellyfinIsQuickConnectEnabled: (serverUrl: string) =>
-    ipcRenderer.invoke('jellyfin:isQuickConnectEnabled', serverUrl),
-  jellyfinInitiateQuickConnect: (serverUrl: string) =>
-    ipcRenderer.invoke('jellyfin:initiateQuickConnect', serverUrl),
-  jellyfinCheckQuickConnectStatus: (serverUrl: string, secret: string) =>
-    ipcRenderer.invoke('jellyfin:checkQuickConnectStatus', serverUrl, secret),
-  jellyfinCompleteQuickConnect: (serverUrl: string, secret: string, displayName: string) =>
-    ipcRenderer.invoke('jellyfin:completeQuickConnect', serverUrl, secret, displayName),
-  jellyfinAuthenticateCredentials: (
-    serverUrl: string,
-    username: string,
-    password: string,
-    displayName: string,
-    isEmby: boolean = false
-  ) =>
-    ipcRenderer.invoke('jellyfin:authenticateCredentials', serverUrl, username, password, displayName, isEmby),
-
-  // ============================================================================
-  // EMBY (Discovery)
-  // ============================================================================
-
-  // Server Discovery
-  embyDiscoverServers: () => ipcRenderer.invoke('emby:discoverServers'),
-  embyTestServerUrl: (url: string) => ipcRenderer.invoke('emby:testServerUrl', url),
-
-  // API Key Authentication
-  embyAuthenticateApiKey: (serverUrl: string, apiKey: string, displayName: string) =>
-    ipcRenderer.invoke('emby:authenticateApiKey', serverUrl, apiKey, displayName),
 
   // Quality Analysis
   qualityAnalyzeAll: () => ipcRenderer.invoke('quality:analyzeAll'),
@@ -343,11 +198,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getSetting: (key: string) => ipcRenderer.invoke('db:getSetting', key),
   setSetting: (key: string, value: string) => ipcRenderer.invoke('db:setSetting', key, value),
   getAllSettings: () => ipcRenderer.invoke('db:getAllSettings'),
-
-  // NFS Mount Mappings (for Kodi)
-  getNfsMappings: () => ipcRenderer.invoke('settings:getNfsMappings'),
-  setNfsMappings: (mappings: Record<string, string>) => ipcRenderer.invoke('settings:setNfsMappings', mappings),
-  testNfsMapping: (nfsPath: string, localPath: string) => ipcRenderer.invoke('settings:testNfsMapping', nfsPath, localPath),
 
   // Settings Change Events
   onSettingsChanged: (callback: (data: { key: string; hasValue: boolean }) => void) => {
@@ -920,130 +770,6 @@ export interface ElectronAPI {
   onAutoRefreshComplete: (callback: () => void) => () => void
 
   // ============================================================================
-  // KODI LOCAL DETECTION
-  // ============================================================================
-
-  // Detect local Kodi installation
-  kodiDetectLocal: () => Promise<{
-    path: string
-    databasePath: string
-    databaseVersion: number
-    musicDatabasePath: string | null
-    musicDatabaseVersion: number | null
-    kodiRunning: boolean
-  } | null>
-  kodiIsRunning: () => Promise<boolean>
-  kodiSelectDatabase: () => Promise<string | null>
-
-  // MediaMonkey Detection
-  mediamonkeyDetectLocal: () => Promise<{
-    installations: Array<{
-      version: 4 | 5
-      databasePath: string
-      exists: boolean
-    }>
-    isRunning: boolean
-  } | null>
-  mediamonkeySelectDatabase: () => Promise<string | null>
-  mediamonkeyIsRunning: () => Promise<boolean>
-
-  // Mood sync
-  moodCheckMediaMonkeyWrite: (sourceId: string) => Promise<{
-    canWrite: boolean
-    isRunning?: boolean
-    databasePath?: string
-    reason?: string
-  }>
-  moodGetSources: (field?: 'mood' | 'genre') => Promise<Array<{
-    sourceId: string
-    sourceName: string
-    sourceType: string
-    tracksWithMoods: number
-    totalTracks: number
-  }>>
-  moodGetComparison: (args: { sourceOfTruthId: string; field?: 'mood' | 'genre' }) => Promise<Array<{
-    trackTitle: string
-    artist: string
-    album: string
-    sourceOfTruthMoods: string[]
-    sourceOfTruthTrackId: number
-    targets: Array<{
-      sourceId: string
-      sourceName: string
-      sourceType: string
-      moods: string[]
-      trackId: number
-      trackProviderId: string
-      libraryId?: string
-      hasMismatch: boolean
-    }>
-  }>>
-  moodSyncToTarget: (args: { sourceOfTruthId: string; targetSourceId: string; trackIds?: number[]; mode?: 'overwrite' | 'append'; field?: 'mood' | 'genre' }) =>
-    Promise<{ synced: number; failed: number; skipped: number; errors: string[] }>
-  onMoodSyncProgress: (callback: (progress: { current: number; total: number; currentTrack: string; trackId?: number; status?: 'syncing' | 'done' | 'failed' }) => void) => () => void
-
-  // Kodi Collections
-  kodiImportCollections: (sourceId: string) => Promise<{ imported: number; skipped: number }>
-  kodiGetCollections: (sourceId: string) => Promise<Array<{
-    idSet: number
-    name: string
-    overview: string | null
-    movieCount: number
-    posterUrl: string | null
-    fanartUrl: string | null
-  }>>
-  onKodiCollectionProgress: (callback: (progress: { current: number; total: number; currentItem: string }) => void) => () => void
-
-  // Kodi MySQL/MariaDB Connection
-  kodiTestMySQLConnection: (config: {
-    host: string
-    port?: number
-    username: string
-    password: string
-    databasePrefix?: string
-    ssl?: boolean
-    connectionTimeout?: number
-  }) => Promise<{
-    success: boolean
-    error?: string
-    serverVersion?: string
-    videoDatabaseName?: string
-    videoDatabaseVersion?: number
-    musicDatabaseName?: string
-    musicDatabaseVersion?: number
-    latencyMs?: number
-  }>
-  kodiDetectMySQLDatabases: (config: {
-    host: string
-    port?: number
-    username: string
-    password: string
-    databasePrefix?: string
-  }) => Promise<{
-    videoDatabase: string | null
-    videoVersion: number | null
-    musicDatabase: string | null
-    musicVersion: number | null
-  }>
-  kodiAuthenticateMySQL: (config: {
-    host: string
-    port?: number
-    username: string
-    password: string
-    displayName: string
-    videoDatabaseName?: string
-    musicDatabaseName?: string
-    databasePrefix?: string
-    ssl?: boolean
-  }) => Promise<{
-    success: boolean
-    source?: MediaSourceResponse
-    serverName?: string
-    serverVersion?: string
-    error?: string
-  }>
-
-  // ============================================================================
   // FFPROBE FILE ANALYSIS
   // ============================================================================
 
@@ -1102,19 +828,6 @@ export interface ElectronAPI {
     }>
   }>
 
-  // Enable/disable FFprobe analysis for a source
-  ffprobeSetEnabled: (sourceId: string, enabled: boolean) => Promise<{ success: boolean; enabled: boolean }>
-
-  // Check if FFprobe analysis is enabled for a source
-  ffprobeIsEnabled: (sourceId: string) => Promise<boolean>
-
-  // Check if FFprobe is available for a specific source (with reason)
-  ffprobeIsAvailableForSource: (sourceId: string) => Promise<{
-    available: boolean
-    version?: string | null
-    reason?: string | null
-  }>
-
   // Check if FFprobe can be auto-installed on this platform
   ffprobeCanInstall: () => Promise<boolean>
 
@@ -1142,114 +855,6 @@ export interface ElectronAPI {
 
   // Listen for FFprobe install progress
   onFFprobeInstallProgress: (callback: (progress: { stage: string; percent: number }) => void) => () => void
-
-  // ============================================================================
-  // LOCAL FOLDER SOURCE
-  // ============================================================================
-
-  // Open folder picker dialog
-  localSelectFolder: () => Promise<{ cancelled: boolean; folderPath?: string; error?: string }>
-
-  // Detect subfolders and their media types
-  localDetectSubfolders: (folderPath: string) => Promise<{
-    subfolders: Array<{
-      name: string
-      path: string
-      suggestedType: 'movies' | 'tvshows' | 'music' | 'unknown'
-    }>
-    error?: string
-  }>
-
-  // Add a local folder as a media source
-  localAddSource: (config: {
-    folderPath: string
-    displayName: string
-    mediaType: 'movies' | 'tvshows' | 'music' | 'mixed'
-  }) => Promise<MediaSourceResponse>
-
-  // Add a local folder with custom library configurations
-  localAddSourceWithLibraries: (config: {
-    folderPath: string
-    displayName: string
-    libraries: Array<{
-      name: string
-      path: string
-      mediaType: 'movies' | 'tvshows' | 'music'
-      enabled: boolean
-    }>
-  }) => Promise<MediaSourceResponse>
-
-  // ============================================================================
-  // JELLYFIN (Discovery & Quick Connect)
-  // ============================================================================
-
-  // Server Discovery
-  jellyfinDiscoverServers: () => Promise<DiscoveredServerResponse[]>
-  jellyfinTestServerUrl: (url: string) => Promise<{
-    success: boolean
-    serverName?: string
-    serverId?: string
-    version?: string
-    error?: string
-  }>
-
-  // API Key Authentication
-  jellyfinAuthenticateApiKey: (serverUrl: string, apiKey: string, displayName: string) => Promise<{
-    success: boolean
-    source?: MediaSourceResponse
-    serverName?: string
-    error?: string
-  }>
-
-  // Quick Connect
-  jellyfinIsQuickConnectEnabled: (serverUrl: string) => Promise<boolean>
-  jellyfinInitiateQuickConnect: (serverUrl: string) => Promise<{
-    secret: string
-    code: string
-  } | null>
-  jellyfinCheckQuickConnectStatus: (serverUrl: string, secret: string) => Promise<{
-    authenticated: boolean
-    error?: string
-  }>
-  jellyfinCompleteQuickConnect: (serverUrl: string, secret: string, displayName: string) => Promise<{
-    success: boolean
-    source: MediaSourceResponse
-    userName?: string
-  }>
-  jellyfinAuthenticateCredentials: (
-    serverUrl: string,
-    username: string,
-    password: string,
-    displayName: string,
-    isEmby?: boolean
-  ) => Promise<{
-    success: boolean
-    source?: MediaSourceResponse
-    userName?: string
-    error?: string
-  }>
-
-  // ============================================================================
-  // EMBY (Discovery)
-  // ============================================================================
-
-  // Server Discovery
-  embyDiscoverServers: () => Promise<DiscoveredServerResponse[]>
-  embyTestServerUrl: (url: string) => Promise<{
-    success: boolean
-    serverName?: string
-    serverId?: string
-    version?: string
-    error?: string
-  }>
-
-  // API Key Authentication
-  embyAuthenticateApiKey: (serverUrl: string, apiKey: string, displayName: string) => Promise<{
-    success: boolean
-    source?: MediaSourceResponse
-    serverName?: string
-    error?: string
-  }>
 
   // Quality Analysis
   qualityAnalyzeAll: () => Promise<number>
@@ -1294,17 +899,6 @@ export interface ElectronAPI {
   getSetting: (key: string) => Promise<string | null>
   setSetting: (key: string, value: string) => Promise<boolean>
   getAllSettings: () => Promise<Record<string, string>>
-
-  // NFS Mount Mappings (for Kodi)
-  getNfsMappings: () => Promise<Record<string, string>>
-  setNfsMappings: (mappings: Record<string, string>) => Promise<boolean>
-  testNfsMapping: (nfsPath: string, localPath: string) => Promise<{
-    success: boolean
-    error?: string
-    folderCount?: number
-    fileCount?: number
-    message?: string
-  }>
 
   // Settings Change Events
   onSettingsChanged: (callback: (data: { key: string; hasValue: boolean }) => void) => () => void

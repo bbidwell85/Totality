@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { ChevronDown, ChevronRight, Loader2, RefreshCw, Plus, Film, Tv, Music, Folder, Trash2, Pencil, Info, Square, Server, HardDrive, Settings, Eye, EyeOff, Clock, PanelLeftClose, PanelLeft } from 'lucide-react'
+import { ChevronDown, ChevronRight, Loader2, RefreshCw, Plus, Film, Tv, Music, Folder, Trash2, Pencil, Info, Square, Server, Settings, Eye, EyeOff, Clock, PanelLeftClose, PanelLeft } from 'lucide-react'
 import { useSources, type ProviderType } from '../../contexts/SourceContext'
 import { AddSourceModal } from '../sources/AddSourceModal'
 import type { MediaSourceResponse, MediaLibraryResponse } from '../../../../preload/index'
@@ -29,13 +29,6 @@ interface TaskQueueState {
 
 const PROVIDER_COLORS: Record<ProviderType, string> = {
   plex: 'bg-[#e5a00d]',
-  jellyfin: 'bg-purple-500',
-  emby: 'bg-green-500',
-  kodi: 'bg-blue-500',
-  'kodi-local': 'bg-blue-500',
-  'kodi-mysql': 'bg-blue-500',
-  mediamonkey: 'bg-orange-500',
-  local: 'bg-slate-600',
 }
 
 const LIBRARY_ICONS: Record<string, typeof Film> = {
@@ -417,11 +410,7 @@ export function Sidebar({ onOpenAbout, isCollapsed, onToggleCollapse }: SidebarP
                 aria-label={`Select ${source.display_name}`}
               >
                 <div className={`w-8 h-8 ${color} rounded-lg flex items-center justify-center`}>
-                  {source.source_type === 'local' ? (
-                    <HardDrive className="w-4 h-4 text-white" />
-                  ) : (
-                    <Server className="w-4 h-4 text-white" />
-                  )}
+                  <Server className="w-4 h-4 text-white" />
                 </div>
               </button>
             )
@@ -735,11 +724,7 @@ function SourceItem({
         }`}
       >
         <div className={`w-5 h-5 ${color} rounded flex items-center justify-center text-white shrink-0`} aria-hidden="true">
-          {source.source_type === 'local' ? (
-            <HardDrive className="w-3 h-3" />
-          ) : (
-            <Server className="w-3 h-3" />
-          )}
+          <Server className="w-3 h-3" />
         </div>
         <div className="flex-1 min-w-0 text-left">
           {isRenaming ? (

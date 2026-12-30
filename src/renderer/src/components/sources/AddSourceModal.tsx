@@ -5,14 +5,10 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Server, HardDrive } from 'lucide-react'
+import { Server } from 'lucide-react'
 import { useSources, type ProviderType } from '../../contexts/SourceContext'
 import { useFocusTrap } from '../../hooks/useFocusTrap'
 import { PlexAuthFlow } from './PlexAuthFlow'
-import { JellyfinAuthFlow } from './JellyfinAuthFlow'
-import { KodiConnectionFlow } from './KodiConnectionFlow'
-import { LocalFolderFlow } from './LocalFolderFlow'
-import { MediaMonkeyConnectionFlow } from './MediaMonkeyConnectionFlow'
 
 interface AddSourceModalProps {
   onClose: () => void
@@ -31,36 +27,6 @@ const providers: Array<{
     name: 'Plex',
     description: 'Connect to your Plex Media Server',
     color: 'bg-[#e5a00d]',
-  },
-  {
-    type: 'jellyfin',
-    name: 'Jellyfin',
-    description: 'Connect to a Jellyfin server',
-    color: 'bg-purple-500',
-  },
-  {
-    type: 'emby',
-    name: 'Emby',
-    description: 'Connect to an Emby server',
-    color: 'bg-green-500',
-  },
-  {
-    type: 'kodi',
-    name: 'Kodi',
-    description: 'Connect to Kodi via JSON-RPC',
-    color: 'bg-blue-500',
-  },
-  {
-    type: 'mediamonkey',
-    name: 'MediaMonkey',
-    description: 'Connect to MediaMonkey music library',
-    color: 'bg-orange-500',
-  },
-  {
-    type: 'local',
-    name: 'Local Folder',
-    description: 'Scan a local folder for media files',
-    color: 'bg-slate-600',
   },
 ]
 
@@ -130,16 +96,6 @@ export function AddSourceModal({ onClose, onSuccess }: AddSourceModalProps) {
     switch (selectedProvider) {
       case 'plex':
         return <PlexAuthFlow onSuccess={handleSuccess} onBack={() => setSelectedProvider(null)} />
-      case 'jellyfin':
-        return <JellyfinAuthFlow onSuccess={handleSuccess} onBack={() => setSelectedProvider(null)} />
-      case 'emby':
-        return <JellyfinAuthFlow onSuccess={handleSuccess} onBack={() => setSelectedProvider(null)} isEmby />
-      case 'kodi':
-        return <KodiConnectionFlow onSuccess={handleSuccess} onBack={() => setSelectedProvider(null)} />
-      case 'mediamonkey':
-        return <MediaMonkeyConnectionFlow onSuccess={handleSuccess} onBack={() => setSelectedProvider(null)} />
-      case 'local':
-        return <LocalFolderFlow onSuccess={handleSuccess} onBack={() => setSelectedProvider(null)} />
       default:
         return null
     }
@@ -188,11 +144,7 @@ export function AddSourceModal({ onClose, onSuccess }: AddSourceModalProps) {
                   className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-muted transition-colors text-left outline-hidden focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-background ${focusedIndex === index ? 'bg-muted' : ''}`}
                 >
                   <div className={`w-6 h-6 ${provider.color} rounded flex items-center justify-center text-white`}>
-                    {provider.type === 'local' ? (
-                      <HardDrive className="w-3.5 h-3.5" />
-                    ) : (
-                      <Server className="w-3.5 h-3.5" />
-                    )}
+                    <Server className="w-3.5 h-3.5" />
                   </div>
                   <span className="text-label">{provider.name}</span>
                 </button>

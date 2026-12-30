@@ -17,7 +17,7 @@ import type {
 } from '../../../preload/index'
 
 // Types for source context
-export type ProviderType = 'plex' | 'jellyfin' | 'emby' | 'kodi' | 'kodi-local' | 'kodi-mysql' | 'local' | 'mediamonkey'
+export type ProviderType = 'plex'
 
 export interface ScanProgress {
   sourceId: string

@@ -13,13 +13,6 @@ import type { ProviderType } from '../../contexts/SourceContext'
 /** Provider colors for source badges */
 export const providerColors: Record<ProviderType, string> = {
   plex: 'bg-[#e5a00d]',
-  jellyfin: 'bg-purple-500',
-  emby: 'bg-green-500',
-  kodi: 'bg-blue-500',
-  'kodi-local': 'bg-blue-500',
-  'kodi-mysql': 'bg-blue-500',
-  mediamonkey: 'bg-orange-500',
-  local: 'bg-slate-600',
 }
 
 /** Lossless audio codecs */

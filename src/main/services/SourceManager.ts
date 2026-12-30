@@ -1,7 +1,7 @@
 /**
  * SourceManager Service
  *
- * Central service for managing media sources (Plex, Jellyfin, Emby, Kodi).
+ * Central service for managing media sources (Plex).
  * Handles source CRUD operations, provider lifecycle, and aggregated scanning.
  */
 
@@ -437,12 +437,6 @@ export class SourceManager {
 
     const db = getDatabase()
 
-    // For Jellyfin/Emby: authenticate with credentials if no access token
-    if (provider.providerType === 'jellyfin' || provider.providerType === 'emby') {
-      const authResult = await this.authenticateJellyfinEmbyIfNeeded(sourceId, provider, db)
-      if (authResult) return authResult // Returns error result if auth failed
-    }
-
     // Run the actual connection test
     const currentProvider = this.providers.get(sourceId) || provider
     const startTime = Date.now()
@@ -457,68 +451,6 @@ export class SourceManager {
     }
 
     return result
-  }
-
-  /**
-   * Authenticate Jellyfin/Emby with username/password if no access token exists.
-   * Returns a ConnectionTestResult on failure, or null if auth succeeded or wasn't needed.
-   */
-  private async authenticateJellyfinEmbyIfNeeded(
-    sourceId: string,
-    provider: MediaProvider,
-    db: ReturnType<typeof getDatabase>,
-  ): Promise<ConnectionTestResult | null> {
-    const source = db.getMediaSourceById(sourceId)
-    if (!source) return null
-
-    try {
-      const config = JSON.parse(source.connection_config)
-      if (!config.username || !config.password || config.accessToken) return null
-
-      console.log(`[SourceManager] Authenticating ${provider.providerType} with username/password`)
-
-      const authResult = await provider.authenticate({
-        serverUrl: config.serverUrl,
-        username: config.username,
-        password: config.password,
-      })
-
-      if (!authResult.success || !authResult.token) {
-        return { success: false, error: authResult.error || 'Authentication failed' }
-      }
-
-      // Save token and remove password from stored config
-      const updatedConfig = {
-        ...config,
-        accessToken: authResult.token,
-        userId: authResult.userId,
-        password: undefined,
-      }
-
-      await db.upsertMediaSource({
-        source_id: sourceId,
-        source_type: source.source_type,
-        display_name: source.display_name,
-        connection_config: JSON.stringify(updatedConfig),
-        is_enabled: source.is_enabled,
-      })
-
-      // Recreate provider with new credentials
-      const newProvider = createProvider(source.source_type, {
-        sourceId,
-        sourceType: source.source_type as ProviderType,
-        displayName: source.display_name,
-        connectionConfig: updatedConfig,
-        isEnabled: source.is_enabled,
-      })
-      this.providers.set(sourceId, newProvider)
-
-      console.log(`[SourceManager] ${provider.providerType} authenticated and credentials saved`)
-      return null // Auth succeeded
-    } catch (err: unknown) {
-      console.error(`[SourceManager] Error during ${provider.providerType} authentication:`, err)
-      return { success: false, error: err instanceof Error ? err.message : 'Authentication error' }
-    }
   }
 
   // ============================================================================

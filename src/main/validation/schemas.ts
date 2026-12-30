@@ -14,16 +14,7 @@ import { z } from 'zod'
 /**
  * Provider types supported by the application
  */
-export const ProviderTypeSchema = z.enum([
-  'plex',
-  'jellyfin',
-  'emby',
-  'kodi',
-  'kodi-local',
-  'kodi-mysql',
-  'local',
-  'mediamonkey'
-])
+export const ProviderTypeSchema = z.enum(['plex'])
 
 /**
  * Media types
@@ -244,77 +235,6 @@ export const UpdateSourceSchema = z.object({
 export const PlexAuthSchema = z.object({
   token: z.string().min(1, 'Token is required'),
   displayName: z.string().min(1).max(100).trim(),
-})
-
-/**
- * Jellyfin/Emby API key authentication
- */
-export const JellyfinApiKeyAuthSchema = z.object({
-  serverUrl: z.string().url('Invalid server URL'),
-  apiKey: z.string().min(1, 'API key is required'),
-  displayName: z.string().min(1).max(100).trim(),
-})
-
-/**
- * Jellyfin/Emby credentials authentication
- */
-export const JellyfinCredentialsAuthSchema = z.object({
-  serverUrl: z.string().url('Invalid server URL'),
-  username: z.string().min(1, 'Username is required').max(100),
-  password: z.string().min(1, 'Password is required'),
-  displayName: z.string().min(1).max(100).trim(),
-  isEmby: z.boolean().optional().default(false),
-})
-
-/**
- * Kodi MySQL connection configuration for authentication
- */
-export const KodiMySQLConfigSchema = z.object({
-  host: z.string().min(1, 'Host is required'),
-  port: z.number().int().min(1).max(65535).optional(),
-  username: z.string().min(1, 'Username is required').max(100),
-  password: z.string().max(256),
-  displayName: z.string().min(1, 'Display name is required').max(100).trim(),
-  videoDatabaseName: z.string().max(100).optional(),
-  musicDatabaseName: z.string().max(100).optional(),
-  databasePrefix: z.string().max(50).optional(),
-  ssl: z.boolean().optional(),
-})
-
-/**
- * Kodi MySQL test/detect connection config (no displayName required)
- */
-export const KodiMySQLTestConfigSchema = z.object({
-  host: z.string().min(1, 'Host is required'),
-  port: z.number().int().min(1).max(65535).optional(),
-  username: z.string().min(1, 'Username is required').max(100),
-  password: z.string().max(256),
-  databasePrefix: z.string().max(50).optional(),
-  ssl: z.boolean().optional(),
-  connectionTimeout: z.number().int().min(1000).max(60000).optional(),
-})
-
-/**
- * Local folder source configuration
- */
-export const LocalFolderConfigSchema = z.object({
-  folderPath: FilePathSchema,
-  displayName: z.string().min(1).max(100).trim(),
-  mediaType: z.enum(['movies', 'tvshows', 'mixed']),
-})
-
-/**
- * Local folder source with custom library configurations
- */
-export const LocalFolderWithLibrariesSchema = z.object({
-  folderPath: FilePathSchema,
-  displayName: z.string().min(1).max(100).trim(),
-  libraries: z.array(z.object({
-    name: z.string().min(1).max(200),
-    path: FilePathSchema,
-    mediaType: z.enum(['movies', 'tvshows', 'music']),
-    enabled: z.boolean(),
-  })).max(50),
 })
 
 // ============================================================================

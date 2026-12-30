@@ -4,20 +4,13 @@
  * Handles all source-related IPC calls from the renderer process.
  */
 
-import { ipcMain, dialog, shell } from 'electron'
-import fs from 'fs/promises'
+import { ipcMain, shell } from 'electron'
 import path from 'path'
 import { getSourceManager } from '../services/SourceManager'
 import { getWishlistCompletionService } from '../services/WishlistCompletionService'
 import { getDatabase } from '../database/getDatabase'
 import { getPlexService } from '../services/PlexService'
-import { getKodiLocalDiscoveryService } from '../services/KodiLocalDiscoveryService'
-import { getKodiMySQLConnectionService, type KodiMySQLConfig } from '../services/KodiMySQLConnectionService'
-import { getMediaMonkeyDiscoveryService } from '../services/MediaMonkeyDiscoveryService'
 import { getMediaFileAnalyzer } from '../services/MediaFileAnalyzer'
-import type { ProviderType } from '../providers/base/MediaProvider'
-import type { KodiLocalProvider } from '../providers/kodi/KodiLocalProvider'
-import { KodiMySQLProvider } from '../providers/kodi/KodiMySQLProvider'
 import { safeSend, getWindowFromEvent } from './utils/safeSend'
 import { getErrorMessage } from './utils'
 import { createProgressUpdater } from './utils/progressUpdater'
@@ -25,8 +18,6 @@ import {
   validateInput,
   AddSourceSchema,
   UpdateSourceSchema,
-  KodiMySQLConfigSchema,
-  KodiMySQLTestConfigSchema,
   SafeUrlSchema,
   SourceIdSchema,
   PositiveIntSchema,
@@ -34,8 +25,6 @@ import {
   BooleanSchema,
   FilePathSchema,
   OptionalProviderTypeSchema,
-  LocalFolderConfigSchema,
-  LocalFolderWithLibrariesSchema,
 } from '../validation/schemas'
 
 /**
@@ -504,19 +493,11 @@ export function registerSourceHandlers(): void {
     const win = getWindowFromEvent(event)
     console.log(`[IPC sources:scanItem] Starting single item scan for ${path.basename(validFilePath)}`)
 
-    // If libraryId not provided, determine the appropriate default based on provider type
+    // If libraryId not provided, use default
     let resolvedLibraryId = validLibraryId
     if (!resolvedLibraryId) {
-      // Get the provider to determine its type
-      const provider = manager.getProvider(validSourceId)
-      if (provider?.providerType === 'kodi-local' || provider?.providerType === 'kodi-mysql') {
-        // Kodi uses 'movies' and 'tvshows' as library IDs
-        resolvedLibraryId = 'movies'
-      } else {
-        // LocalFolderProvider uses 'movie' and 'tvshows'
-        resolvedLibraryId = 'movie'
-      }
-      console.log(`[IPC sources:scanItem] No libraryId provided, using default for ${provider?.providerType || 'unknown'}: ${resolvedLibraryId}`)
+      resolvedLibraryId = 'movie'
+      console.log(`[IPC sources:scanItem] No libraryId provided, using default: ${resolvedLibraryId}`)
     }
 
     const { onProgress, flush } = createProgressUpdater(win, 'sources:scanProgress', 'media')
@@ -621,272 +602,6 @@ export function registerSourceHandlers(): void {
   })
 
   // ============================================================================
-  // KODI LOCAL DETECTION
-  // ============================================================================
-
-  /**
-   * Detect local Kodi installation
-   * Returns installation info or null if not found
-   */
-  ipcMain.handle('kodi:detectLocal', async () => {
-    try {
-      const discovery = getKodiLocalDiscoveryService()
-      return await discovery.detectLocalInstallation()
-    } catch (error: unknown) {
-      console.error('Error detecting local Kodi:', error)
-      return null
-    }
-  })
-
-  /**
-   * Check if Kodi process is currently running
-   */
-  ipcMain.handle('kodi:isRunning', async () => {
-    try {
-      const discovery = getKodiLocalDiscoveryService()
-      return await discovery.isKodiRunning()
-    } catch (error: unknown) {
-      console.error('Error checking if Kodi is running:', error)
-      return false
-    }
-  })
-
-  /**
-   * Open file picker for Kodi database (portable/non-standard installations)
-   */
-  ipcMain.handle('kodi:selectDatabase', async () => {
-    try {
-      const result = await dialog.showOpenDialog({
-        title: 'Select Kodi Video Database',
-        filters: [{ name: 'SQLite Database', extensions: ['db'] }],
-        properties: ['openFile'],
-      })
-      if (result.canceled || result.filePaths.length === 0) {
-        return null
-      }
-      return result.filePaths[0]
-    } catch (error: unknown) {
-      console.error('Error opening file dialog:', error)
-      return null
-    }
-  })
-
-  /**
-   * Detect local MediaMonkey installation
-   * Returns detection result with found installations
-   */
-  ipcMain.handle('mediamonkey:detectLocal', async () => {
-    try {
-      const discovery = getMediaMonkeyDiscoveryService()
-      return await discovery.detect()
-    } catch (error: unknown) {
-      console.error('Error detecting local MediaMonkey:', error)
-      return null
-    }
-  })
-
-  /**
-   * Open file picker for MediaMonkey database
-   */
-  ipcMain.handle('mediamonkey:selectDatabase', async () => {
-    try {
-      const result = await dialog.showOpenDialog({
-        title: 'Select MediaMonkey Database',
-        filters: [{ name: 'SQLite Database', extensions: ['db', 'DB'] }],
-        properties: ['openFile'],
-      })
-      if (result.canceled || result.filePaths.length === 0) {
-        return null
-      }
-      return result.filePaths[0]
-    } catch (error: unknown) {
-      console.error('Error opening file dialog:', error)
-      return null
-    }
-  })
-
-  /**
-   * Check if MediaMonkey process is currently running
-   */
-  ipcMain.handle('mediamonkey:isRunning', async () => {
-    try {
-      const discovery = getMediaMonkeyDiscoveryService()
-      return await discovery.isMediaMonkeyRunning()
-    } catch (error: unknown) {
-      console.error('Error checking if MediaMonkey is running:', error)
-      return false
-    }
-  })
-
-  /**
-   * Import collections from Kodi local database
-   */
-  ipcMain.handle('kodi:importCollections', async (event, sourceId: unknown) => {
-    const validSourceId = validateInput(SourceIdSchema, sourceId, 'kodi:importCollections')
-    const provider = manager.getProvider(validSourceId)
-    if (!provider) {
-      throw new Error(`Source not found: ${sourceId}`)
-    }
-
-    // Check if it's a Kodi local provider
-    if (provider.providerType !== 'kodi-local') {
-      throw new Error('Collection import is only supported for Kodi local sources')
-    }
-
-    const win = getWindowFromEvent(event)
-    const { onProgress, flush } = createProgressUpdater(win, 'kodi:collectionProgress', 'media')
-
-    try {
-      // Import collections
-      const kodiProvider = provider as KodiLocalProvider
-      const result = await kodiProvider.importCollections((progress: { current: number; total: number; currentItem: string }) => {
-        onProgress(progress)
-      })
-
-      return result
-    } catch (error: unknown) {
-      console.error('Error importing Kodi collections:', error)
-      throw error
-    } finally {
-      flush()
-    }
-  })
-
-  /**
-   * Get collections from Kodi local database (without importing)
-   */
-  ipcMain.handle('kodi:getCollections', async (_event, sourceId: unknown) => {
-    try {
-      const validSourceId = validateInput(SourceIdSchema, sourceId, 'kodi:getCollections')
-      const provider = manager.getProvider(validSourceId)
-      if (!provider) {
-        throw new Error(`Source not found: ${sourceId}`)
-      }
-
-      if (provider.providerType !== 'kodi-local') {
-        throw new Error('This operation is only supported for Kodi local sources')
-      }
-
-      const kodiProvider = provider as KodiLocalProvider
-      return await kodiProvider.getCollections()
-    } catch (error: unknown) {
-      console.error('Error getting Kodi collections:', error)
-      throw error
-    }
-  })
-
-  // ============================================================================
-  // KODI MYSQL/MARIADB CONNECTION
-  // ============================================================================
-
-  /**
-   * Test MySQL/MariaDB connection and detect Kodi databases
-   */
-  ipcMain.handle('kodi:testMySQLConnection', async (_event, config: unknown) => {
-    try {
-      const validConfig = validateInput(KodiMySQLTestConfigSchema, config, 'kodi:testMySQLConnection')
-      const connectionService = getKodiMySQLConnectionService()
-      const mysqlConfig: KodiMySQLConfig = {
-        host: validConfig.host,
-        port: validConfig.port || 3306,
-        username: validConfig.username,
-        password: validConfig.password,
-        databasePrefix: validConfig.databasePrefix || 'kodi_',
-        ssl: validConfig.ssl,
-        connectionTimeout: validConfig.connectionTimeout || 10000,
-      }
-      return await connectionService.testConnection(mysqlConfig)
-    } catch (error: unknown) {
-      console.error('Error testing MySQL connection:', error)
-      return {
-        success: false,
-        error: getErrorMessage(error) || 'Connection test failed',
-      }
-    }
-  })
-
-  /**
-   * Detect Kodi databases on MySQL server
-   */
-  ipcMain.handle('kodi:detectMySQLDatabases', async (_event, config: unknown) => {
-    try {
-      const validConfig = validateInput(KodiMySQLTestConfigSchema, config, 'kodi:detectMySQLDatabases')
-      const connectionService = getKodiMySQLConnectionService()
-      const mysqlConfig: KodiMySQLConfig = {
-        host: validConfig.host,
-        port: validConfig.port || 3306,
-        username: validConfig.username,
-        password: validConfig.password,
-        databasePrefix: validConfig.databasePrefix || 'kodi_',
-      }
-      return await connectionService.detectDatabases(mysqlConfig)
-    } catch (error: unknown) {
-      console.error('Error detecting MySQL databases:', error)
-      return {
-        videoDatabase: null,
-        videoVersion: null,
-        musicDatabase: null,
-        musicVersion: null,
-      }
-    }
-  })
-
-  /**
-   * Add a Kodi MySQL source with authentication
-   */
-  ipcMain.handle('kodi:authenticateMySQL', async (_event, config: unknown) => {
-    try {
-      const validatedConfig = validateInput(KodiMySQLConfigSchema, config, 'kodi:authenticateMySQL')
-
-      const provider = new KodiMySQLProvider({
-        sourceType: 'kodi-mysql' as ProviderType,
-        displayName: validatedConfig.displayName,
-        connectionConfig: {},
-      })
-
-      const authResult = await provider.authenticate({
-        host: validatedConfig.host,
-        port: validatedConfig.port || 3306,
-        username: validatedConfig.username,
-        password: validatedConfig.password,
-        videoDatabaseName: validatedConfig.videoDatabaseName,
-        musicDatabaseName: validatedConfig.musicDatabaseName,
-        databasePrefix: validatedConfig.databasePrefix || 'kodi_',
-        ssl: validatedConfig.ssl,
-      })
-
-      if (!authResult.success) {
-        return {
-          success: false,
-          error: authResult.error,
-        }
-      }
-
-      // Add the source to the database
-      const manager = getSourceManager()
-      const source = await manager.addSource({
-        sourceType: 'kodi-mysql' as ProviderType,
-        displayName: validatedConfig.displayName,
-        connectionConfig: provider.getConnectionConfig(),
-        isEnabled: true,
-      })
-
-      return {
-        success: true,
-        source,
-        serverName: authResult.serverName,
-        serverVersion: authResult.serverVersion,
-      }
-    } catch (error: unknown) {
-      console.error('Error authenticating Kodi MySQL:', error)
-      return {
-        success: false,
-        error: getErrorMessage(error) || 'Authentication failed',
-      }
-    }
-  })
-
-  // ============================================================================
   // FFPROBE FILE ANALYSIS
   // ============================================================================
 
@@ -933,81 +648,6 @@ export function registerSourceHandlers(): void {
         audioTracks: [],
         subtitleTracks: [],
       }
-    }
-  })
-
-  /**
-   * Enable/disable FFprobe analysis for a Kodi source
-   */
-  ipcMain.handle('ffprobe:setEnabled', async (_event, sourceId: unknown, enabled: unknown) => {
-    try {
-      const validSourceId = validateInput(SourceIdSchema, sourceId, 'ffprobe:setEnabled')
-      const validEnabled = validateInput(BooleanSchema, enabled, 'ffprobe:setEnabled')
-      const provider = manager.getProvider(validSourceId)
-      if (!provider) {
-        throw new Error(`Source not found: ${sourceId}`)
-      }
-
-      if (provider.providerType !== 'kodi-local') {
-        throw new Error('FFprobe analysis is only supported for Kodi local sources')
-      }
-
-      const kodiProvider = provider as KodiLocalProvider
-      kodiProvider.setFFprobeAnalysis(validEnabled)
-      return { success: true, enabled: validEnabled }
-    } catch (error: unknown) {
-      console.error('Error setting FFprobe analysis:', error)
-      throw error
-    }
-  })
-
-  /**
-   * Check if FFprobe analysis is enabled for a source
-   */
-  ipcMain.handle('ffprobe:isEnabled', async (_event, sourceId: unknown) => {
-    try {
-      const validSourceId = validateInput(SourceIdSchema, sourceId, 'ffprobe:isEnabled')
-      const provider = manager.getProvider(validSourceId)
-      if (!provider) {
-        return false
-      }
-
-      if (provider.providerType !== 'kodi-local') {
-        return false
-      }
-
-      const kodiProvider = provider as KodiLocalProvider
-      return kodiProvider.isFFprobeAnalysisEnabled()
-    } catch (error: unknown) {
-      console.error('Error checking FFprobe status:', error)
-      return false
-    }
-  })
-
-  /**
-   * Check if FFprobe is available for a specific Kodi source
-   * (combines system check with provider support)
-   */
-  ipcMain.handle('ffprobe:isAvailableForSource', async (_event, sourceId: unknown) => {
-    try {
-      const validSourceId = validateInput(SourceIdSchema, sourceId, 'ffprobe:isAvailableForSource')
-      const provider = manager.getProvider(validSourceId)
-      if (!provider || provider.providerType !== 'kodi-local') {
-        return { available: false, reason: 'Source is not a Kodi local source' }
-      }
-
-      const kodiProvider = provider as KodiLocalProvider
-      const isAvailable = await kodiProvider.isFFprobeAvailable()
-      const version = isAvailable ? await kodiProvider.getFFprobeVersion() : null
-
-      return {
-        available: isAvailable,
-        version,
-        reason: isAvailable ? null : 'FFprobe not found on system. Install FFmpeg to enable file analysis.',
-      }
-    } catch (error: unknown) {
-      console.error('Error checking FFprobe for source:', error)
-      return { available: false, reason: getErrorMessage(error) }
     }
   })
 
@@ -1102,150 +742,6 @@ export function registerSourceHandlers(): void {
       return analyzer.isFFmpegAvailable()
     } catch {
       return false
-    }
-  })
-
-  // ============================================================================
-  // LOCAL FOLDER SOURCE
-  // ============================================================================
-
-  /**
-   * Open folder picker dialog for selecting a local media folder
-   */
-  ipcMain.handle('local:selectFolder', async (event) => {
-    try {
-      const win = getWindowFromEvent(event)
-      if (!win) {
-        return { cancelled: true }
-      }
-
-      const result = await dialog.showOpenDialog(win, {
-        title: 'Select Media Folder',
-        properties: ['openDirectory'],
-        buttonLabel: 'Select Folder',
-      })
-
-      if (result.canceled || result.filePaths.length === 0) {
-        return { cancelled: true }
-      }
-
-      return {
-        cancelled: false,
-        folderPath: result.filePaths[0],
-      }
-    } catch (error: unknown) {
-      console.error('Error opening folder dialog:', error)
-      return { cancelled: true, error: getErrorMessage(error) }
-    }
-  })
-
-  /**
-   * Detect subfolders in a local folder and guess their media type
-   */
-  ipcMain.handle('local:detectSubfolders', async (_event, folderPath: unknown) => {
-    try {
-      const validFolderPath = validateInput(FilePathSchema, folderPath, 'local:detectSubfolders')
-      const entries = await fs.readdir(validFolderPath, { withFileTypes: true })
-      const subfolders: Array<{
-        name: string
-        path: string
-        suggestedType: 'movies' | 'tvshows' | 'music' | 'unknown'
-      }> = []
-
-      // Known folder name patterns
-      const moviePatterns = ['movies', 'films', 'movie', 'film']
-      const tvPatterns = ['tv shows', 'tv', 'shows', 'series', 'television', 'tvshows']
-      const musicPatterns = ['music', 'audio', 'songs', 'albums', 'artists']
-
-      // System folders to skip
-      const skipFolders = ['@eadir', '.ds_store', 'thumbs', 'metadata', '$recycle.bin', 'system volume information']
-
-      for (const entry of entries) {
-        if (!entry.isDirectory()) continue
-
-        const folderName = entry.name.toLowerCase()
-
-        // Skip system/hidden folders
-        if (skipFolders.includes(folderName) || folderName.startsWith('.')) continue
-
-        // Detect media type from folder name
-        let suggestedType: 'movies' | 'tvshows' | 'music' | 'unknown' = 'unknown'
-
-        if (moviePatterns.includes(folderName)) {
-          suggestedType = 'movies'
-        } else if (tvPatterns.includes(folderName)) {
-          suggestedType = 'tvshows'
-        } else if (musicPatterns.includes(folderName)) {
-          suggestedType = 'music'
-        }
-
-        subfolders.push({
-          name: entry.name,
-          path: path.join(validFolderPath, entry.name),
-          suggestedType,
-        })
-      }
-
-      // Sort: known types first, then alphabetically
-      subfolders.sort((a, b) => {
-        if (a.suggestedType !== 'unknown' && b.suggestedType === 'unknown') return -1
-        if (a.suggestedType === 'unknown' && b.suggestedType !== 'unknown') return 1
-        return a.name.localeCompare(b.name)
-      })
-
-      return { subfolders }
-    } catch (error: unknown) {
-      console.error('Error detecting subfolders:', error)
-      return { subfolders: [], error: getErrorMessage(error) }
-    }
-  })
-
-  /**
-   * Add a local folder as a media source with specific library configurations
-   */
-  ipcMain.handle('local:addSourceWithLibraries', async (_event, config: unknown) => {
-    const validated = validateInput(LocalFolderWithLibrariesSchema, config, 'local:addSourceWithLibraries')
-    try {
-      // Create the source with 'mixed' type - we'll handle library creation manually
-      const source = await manager.addSource({
-        sourceType: 'local',
-        displayName: validated.displayName,
-        connectionConfig: {
-          folderPath: validated.folderPath,
-          mediaType: 'mixed',
-          name: validated.displayName,
-          // Store the custom library config
-          customLibraries: validated.libraries,
-        },
-        isEnabled: true,
-      })
-
-      return source
-    } catch (error: unknown) {
-      console.error('Error adding local folder source with libraries:', error)
-      throw error
-    }
-  })
-
-  /**
-   * Add a local folder as a media source
-   */
-  ipcMain.handle('local:addSource', async (_event, config: unknown) => {
-    const validated = validateInput(LocalFolderConfigSchema, config, 'local:addSource')
-    try {
-      return await manager.addSource({
-        sourceType: 'local',
-        displayName: validated.displayName,
-        connectionConfig: {
-          folderPath: validated.folderPath,
-          mediaType: validated.mediaType,
-          name: validated.displayName,
-        },
-        isEnabled: true,
-      })
-    } catch (error: unknown) {
-      console.error('Error adding local folder source:', error)
-      throw error
     }
   })
 

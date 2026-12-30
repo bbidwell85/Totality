@@ -6,7 +6,6 @@ import { MediaBrowser } from './components/library/MediaBrowser'
 import { Dashboard } from './components/dashboard'
 import { WishlistPanel } from './components/wishlist/WishlistPanel'
 import { CompletenessPanel } from './components/library/CompletenessPanel'
-import { MoodSyncPanel } from './components/mood/MoodSyncPanel'
 import { TaskQueuePanel } from './components/ui/TaskQueuePanel'
 import { SourceProvider, useSources } from './contexts/SourceContext'
 import { WishlistProvider } from './contexts/WishlistContext'
@@ -50,7 +49,6 @@ function AppContent({ isMobile = false, isTablet = false }: { isMobile?: boolean
   // Panel states - managed at app level for TopBar to control
   const [showCompletenessPanel, setShowCompletenessPanel] = useState(false)
   const [showWishlistPanel, setShowWishlistPanel] = useState(false)
-const [showMoodSyncPanel, setShowMoodSyncPanel] = useState(false)
   const [showTaskQueuePanel, setShowTaskQueuePanel] = useState(false)
   const [showMobileSearch, setShowMobileSearch] = useState(false)
   const [wsConnected, setWsConnected] = useState(true)
@@ -423,7 +421,7 @@ const [showMoodSyncPanel, setShowMoodSyncPanel] = useState(false)
     setShowSettingsModal(true)
   }
 
-  const closeAllPanels = () => { setShowCompletenessPanel(false); setShowWishlistPanel(false); setShowMoodSyncPanel(false); setShowTaskQueuePanel(false) }
+  const closeAllPanels = () => { setShowCompletenessPanel(false); setShowWishlistPanel(false); setShowTaskQueuePanel(false) }
 
   const handleToggleCompleteness = () => {
     setShowCompletenessPanel(prev => { const v = !prev; if (v) closeAllPanels(); setShowCompletenessPanel(v); return v })
@@ -431,10 +429,6 @@ const [showMoodSyncPanel, setShowMoodSyncPanel] = useState(false)
 
   const handleToggleWishlist = () => {
     setShowWishlistPanel(prev => { const v = !prev; if (v) closeAllPanels(); setShowWishlistPanel(v); return v })
-  }
-
-  const handleToggleMoodSync = () => {
-    setShowMoodSyncPanel(prev => { const v = !prev; if (v) closeAllPanels(); setShowMoodSyncPanel(v); return v })
   }
 
   const handleToggleTaskQueue = () => {
@@ -488,11 +482,9 @@ const [showMoodSyncPanel, setShowMoodSyncPanel] = useState(false)
           onOpenSettings={() => handleOpenSettings()}
           onToggleCompleteness={handleToggleCompleteness}
           onToggleWishlist={handleToggleWishlist}
-          onToggleMoodSync={handleToggleMoodSync}
           onToggleTaskQueue={handleToggleTaskQueue}
           showCompletenessPanel={showCompletenessPanel}
           showWishlistPanel={showWishlistPanel}
-          showMoodSyncPanel={showMoodSyncPanel}
           showTaskQueuePanel={showTaskQueuePanel}
           isAutoRefreshing={isAutoRefreshing}
           hasMovies={hasMovies}
@@ -617,11 +609,6 @@ const [showMoodSyncPanel, setShowMoodSyncPanel] = useState(false)
             )}
           </>
         )}
-        {/* Mood Sync Panel - rendered at App level, available in all views */}
-        <MoodSyncPanel
-          isOpen={showMoodSyncPanel}
-          onClose={() => setShowMoodSyncPanel(false)}
-        />
         {/* Task Queue Panel */}
         <TaskQueuePanel
           isOpen={showTaskQueuePanel}

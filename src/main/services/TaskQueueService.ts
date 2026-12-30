@@ -21,10 +21,7 @@ import { getMusicBrainzService } from './MusicBrainzService'
 import { getDatabase } from '../database/getDatabase'
 import { getLiveMonitoringService } from './LiveMonitoringService'
 import { PlexProvider } from '../providers/plex/PlexProvider'
-import { JellyfinEmbyBase } from '../providers/jellyfin-emby/JellyfinEmbyBase'
-import { KodiProvider } from '../providers/kodi/KodiProvider'
 import { SETTING_KEYS } from '../../shared/settingKeys'
-import { KodiLocalProvider } from '../providers/kodi/KodiLocalProvider'
 import type { ScanResult } from '../providers/base/MediaProvider'
 import { getWishlistCompletionService } from './WishlistCompletionService'
 import { getTMDBService } from './TMDBService'
@@ -910,18 +907,6 @@ export class TaskQueueService {
     if (provider.providerType === 'plex') {
       const plexProvider = provider as PlexProvider
       result = await plexProvider.scanMusicLibrary(task.libraryId, onProgress)
-    } else if (provider.providerType === 'jellyfin' || provider.providerType === 'emby') {
-      const jellyfinProvider = provider as JellyfinEmbyBase
-      result = await jellyfinProvider.scanMusicLibrary(task.libraryId, onProgress)
-    } else if (provider.providerType === 'kodi') {
-      const kodiProvider = provider as KodiProvider
-      result = await kodiProvider.scanMusicLibrary(onProgress)
-    } else if (provider.providerType === 'kodi-local') {
-      const kodiLocalProvider = provider as KodiLocalProvider
-      result = await kodiLocalProvider.scanMusicLibrary(onProgress)
-    } else if (provider.providerType === 'local' || provider.providerType === 'mediamonkey') {
-      // Local folder / MediaMonkey providers route music through scanLibrary
-      result = await provider.scanLibrary(task.libraryId, { onProgress })
     } else {
       throw new Error(`Music scanning not supported for provider type: ${provider.providerType}`)
     }

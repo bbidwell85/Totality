@@ -33,13 +33,6 @@ const PROVIDERS: Array<{
   method: 'polling' | 'file-watching'
 }> = [
   { key: 'plex', name: 'Plex', method: 'polling' },
-  { key: 'jellyfin', name: 'Jellyfin', method: 'polling' },
-  { key: 'emby', name: 'Emby', method: 'polling' },
-  { key: 'kodi', name: 'Kodi', method: 'polling' },
-  { key: 'kodi-local', name: 'Kodi (Local DB)', method: 'file-watching' },
-  { key: 'kodi-mysql', name: 'Kodi (MySQL)', method: 'polling' },
-  { key: 'mediamonkey', name: 'MediaMonkey', method: 'polling' },
-  { key: 'local', name: 'Local Folders', method: 'file-watching' },
 ]
 
 const INTERVAL_OPTIONS = [
@@ -60,11 +53,6 @@ export function MonitoringTab() {
     pauseDuringManualScan: true,
     pollingIntervals: {
       plex: 300000,
-      jellyfin: 300000,
-      emby: 300000,
-      kodi: 300000,
-      'kodi-mysql': 300000,
-      mediamonkey: 60000,
     },
   })
   const [configuredProviders, setConfiguredProviders] = useState<Set<string>>(new Set())

@@ -2,7 +2,7 @@
  * Types for Live Monitoring and Notification System
  */
 
-export type ProviderType = 'plex' | 'jellyfin' | 'emby' | 'kodi' | 'kodi-local' | 'kodi-mysql' | 'local' | 'mediamonkey'
+export type ProviderType = 'plex'
 
 // =============================================================================
 // Monitoring Configuration
@@ -21,13 +21,6 @@ export const DEFAULT_MONITORING_CONFIG: MonitoringConfig = {
   pauseDuringManualScan: true,
   pollingIntervals: {
     plex: 300000,      // 5 minutes - remote server
-    jellyfin: 300000,  // 5 minutes - remote server
-    emby: 300000,      // 5 minutes - remote server
-    kodi: 300000,      // 5 minutes - remote server
-    'kodi-local': 60000, // 1 minute - local database
-    'kodi-mysql': 300000, // 5 minutes - remote database
-    local: 60000,      // 1 minute - local folder
-    mediamonkey: 60000, // 1 minute - local database
   },
 }
 
