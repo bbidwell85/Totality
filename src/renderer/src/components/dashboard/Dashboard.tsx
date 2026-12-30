@@ -20,6 +20,7 @@ import {
 import { applyCollectionFilters, applySeriesFilters, applyArtistFilters } from '../../utils/completenessFilters'
 import { AnimatedNumber } from '../ui/AnimatedNumber'
 import { UpgradeSankey } from './UpgradeSankey'
+import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Input, Select } from '../ui/Input'
 
@@ -1273,7 +1274,7 @@ export function Dashboard({
               { items: groupedByType.single, label: 'Singles', prefix: 'single' },
             ] as const).filter(g => g.items.length > 0).map(group => (
               <div key={group.prefix}>
-                <div className="py-2 text-caption font-medium text-foreground/70r">
+                <div className="py-2 text-caption font-medium text-foreground/70">
                   {group.label}
                 </div>
                 <div className="space-y-1">
@@ -1464,64 +1465,8 @@ export function Dashboard({
       {/* ══════════════ BENTO CARDS ══════════════ */}
       {!hasNothing && (
         <div className="shrink-0 p-4 pb-2 space-y-4">
-          {/* Row 1: Stats strip */}
-          <div className={`grid ${isTablet ? 'grid-cols-2' : 'grid-cols-3'} gap-4`}>
-            {/* Library Overview */}
-            <div className="bg-card rounded-2xl shadow-xl p-4">
-              <div className="flex items-center gap-2 mb-3">
-                <Library className="w-4 h-4 text-muted-foreground" />
-                <span className="text-caption text-muted-foreground font-medium">Library</span>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                {/* Owned */}
-                <div>
-                  <div className="text-caption text-muted-foreground font-medium mb-1.5">Owned</div>
-                  <div className="flex flex-col gap-1 text-caption text-muted-foreground">
-                    {libraryStats && libraryStats.totalMovies > 0 && (
-                      <span className="flex items-center gap-1.5"><Film className="w-3 h-3" /><AnimatedNumber value={libraryStats.totalMovies} locale /> movies</span>
-                    )}
-                    {libraryStats && libraryStats.totalShows > 0 && (
-                      <span className="flex items-center gap-1.5"><Tv className="w-3 h-3" /><AnimatedNumber value={libraryStats.totalShows} locale /> shows</span>
-                    )}
-                    {musicStats && musicStats.totalTracks > 0 && (
-                      <span className="flex items-center gap-1.5"><Music className="w-3 h-3" /><AnimatedNumber value={musicStats.totalTracks} locale /> tracks</span>
-                    )}
-                    {duplicateCount > 0 && (
-                      <span className="flex items-center gap-1.5"><Library className="w-3 h-3" /><AnimatedNumber value={duplicateCount} /> dupes</span>
-                    )}
-                    {mediaIssues.length > 0 && (
-                      <span className="flex items-center gap-1.5 text-amber-500"><AlertTriangle className="w-3 h-3" /><AnimatedNumber value={mediaIssues.length} /> issue{mediaIssues.length !== 1 ? 's' : ''}</span>
-                    )}
-                    {sources.length > 0 && (
-                      <span className="flex items-center gap-1.5"><Users className="w-3 h-3" />{sources.length} source{sources.length !== 1 ? 's' : ''}</span>
-                    )}
-                  </div>
-                </div>
-                {/* Wishlist */}
-                <div>
-                  <div className="text-caption text-muted-foreground font-medium mb-1.5">Wishlist</div>
-                  <div className="flex flex-col gap-1 text-caption text-muted-foreground">
-                    {wishlistCounts.active > 0 ? (
-                      <>
-                        <span className="flex items-center gap-1.5"><Star className="w-3 h-3" /><AnimatedNumber value={wishlistCounts.active} /> active</span>
-                        {wishlistCounts.missing > 0 && (
-                          <span className="flex items-center gap-1.5"><ListChecks className="w-3 h-3" /><AnimatedNumber value={wishlistCounts.missing} /> missing</span>
-                        )}
-                        {wishlistCounts.upgrade > 0 && (
-                          <span className="flex items-center gap-1.5"><CircleFadingArrowUp className="w-3 h-3" /><AnimatedNumber value={wishlistCounts.upgrade} /> upgrades</span>
-                        )}
-                        {wishlistCounts.completed > 0 && (
-                          <span className="flex items-center gap-1.5 text-muted-foreground/50"><AnimatedNumber value={wishlistCounts.completed} /> completed</span>
-                        )}
-                      </>
-                    ) : (
-                      <span className="text-muted-foreground/40">No items</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-
+          {/* Row 1: Pipeline (2/3) + Library & Storage (1/3) */}
+          <div className={`grid ${isTablet ? 'grid-cols-1' : 'grid-cols-[2fr_1fr]'} gap-4`}>
             {/* Pipeline */}
             <div className="bg-card rounded-2xl shadow-xl p-4 relative">
               <div className="flex items-center gap-2 mb-2">
@@ -1540,50 +1485,105 @@ export function Dashboard({
               />
             </div>
 
-            {/* Storage & Codecs */}
-            <div className="bg-card rounded-2xl shadow-xl p-4">
-              <div className="flex items-center gap-2 mb-3">
-                <HardDrive className="w-4 h-4 text-muted-foreground" />
-                <span className="text-caption text-muted-foreground font-medium">Storage</span>
-                {storageAnalytics && (
-                  <span className="text-caption text-muted-foreground ml-auto">
-                    {storageAnalytics.totalSize >= 1e12
-                      ? `${(storageAnalytics.totalSize / 1e12).toFixed(1)} TB`
-                      : `${(storageAnalytics.totalSize / 1e9).toFixed(0)} GB`}
-                  </span>
-                )}
-              </div>
-              {storageAnalytics ? (
-                <div className="grid grid-cols-2 gap-4">
-                  {/* Video Codecs */}
+            {/* Library & Storage */}
+            <div className="bg-card rounded-2xl shadow-xl p-4 flex flex-col gap-4">
+              {/* Library */}
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <Library className="w-4 h-4 text-muted-foreground" />
+                  <span className="text-caption text-muted-foreground font-medium">Library</span>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <div className="text-caption text-muted-foreground font-medium mb-1.5">Video</div>
-                    <div className="flex flex-col gap-1">
-                      {storageAnalytics.byCodec.slice(0, 4).map(c => (
-                        <div key={c.codec} className="flex items-center justify-between text-caption">
-                          <span className="text-muted-foreground font-mono">{c.codec}</span>
-                          <span className="text-muted-foreground">{c.count.toLocaleString()}</span>
-                        </div>
-                      ))}
+                    <div className="text-micro text-muted-foreground font-medium mb-1">Owned</div>
+                    <div className="flex flex-col gap-0.5 text-caption text-muted-foreground">
+                      {libraryStats && libraryStats.totalMovies > 0 && (
+                        <span className="flex items-center gap-1.5"><Film className="w-3 h-3" /><AnimatedNumber value={libraryStats.totalMovies} locale /> movies</span>
+                      )}
+                      {libraryStats && libraryStats.totalShows > 0 && (
+                        <span className="flex items-center gap-1.5"><Tv className="w-3 h-3" /><AnimatedNumber value={libraryStats.totalShows} locale /> shows</span>
+                      )}
+                      {musicStats && musicStats.totalTracks > 0 && (
+                        <span className="flex items-center gap-1.5"><Music className="w-3 h-3" /><AnimatedNumber value={musicStats.totalTracks} locale /> tracks</span>
+                      )}
+                      {duplicateCount > 0 && (
+                        <span className="flex items-center gap-1.5"><Library className="w-3 h-3" /><AnimatedNumber value={duplicateCount} /> dupes</span>
+                      )}
+                      {mediaIssues.length > 0 && (
+                        <span className="flex items-center gap-1.5 text-amber-500"><AlertTriangle className="w-3 h-3" /><AnimatedNumber value={mediaIssues.length} /> issue{mediaIssues.length !== 1 ? 's' : ''}</span>
+                      )}
+                      {sources.length > 0 && (
+                        <span className="flex items-center gap-1.5"><Users className="w-3 h-3" />{sources.length} source{sources.length !== 1 ? 's' : ''}</span>
+                      )}
                     </div>
                   </div>
-                  {/* Audio Codecs */}
                   <div>
-                    <div className="text-caption text-muted-foreground font-medium mb-1.5">Audio</div>
-                    <div className="flex flex-col gap-1">
-                      {(storageAnalytics.music?.byCodec || []).slice(0, 4).map(c => (
-                        <div key={c.codec} className="flex items-center justify-between text-caption">
-                          <span className="text-muted-foreground font-mono">{c.codec}</span>
-                          <span className="text-muted-foreground">{c.count.toLocaleString()}</span>
-                        </div>
-                      ))}
-                      {(!storageAnalytics.music || storageAnalytics.music.totalTracks === 0) && (
-                        <span className="text-caption text-muted-foreground/40">No music</span>
+                    <div className="text-micro text-muted-foreground font-medium mb-1">Wishlist</div>
+                    <div className="flex flex-col gap-0.5 text-caption text-muted-foreground">
+                      {wishlistCounts.active > 0 ? (
+                        <>
+                          <span className="flex items-center gap-1.5"><Star className="w-3 h-3" /><AnimatedNumber value={wishlistCounts.active} /> active</span>
+                          {wishlistCounts.missing > 0 && (
+                            <span className="flex items-center gap-1.5"><ListChecks className="w-3 h-3" /><AnimatedNumber value={wishlistCounts.missing} /> missing</span>
+                          )}
+                          {wishlistCounts.upgrade > 0 && (
+                            <span className="flex items-center gap-1.5"><CircleFadingArrowUp className="w-3 h-3" /><AnimatedNumber value={wishlistCounts.upgrade} /> upgrades</span>
+                          )}
+                          {wishlistCounts.completed > 0 && (
+                            <span className="flex items-center gap-1.5 text-muted-foreground/50"><AnimatedNumber value={wishlistCounts.completed} /> completed</span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground/40">No items</span>
                       )}
                     </div>
                   </div>
                 </div>
-              ) : <div className="text-h2 font-semibold text-muted-foreground">—</div>}
+              </div>
+
+              {/* Storage */}
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <HardDrive className="w-4 h-4 text-muted-foreground" />
+                  <span className="text-caption text-muted-foreground font-medium">Storage</span>
+                  {storageAnalytics && (
+                    <span className="text-caption text-muted-foreground ml-auto">
+                      {storageAnalytics.totalSize >= 1e12
+                        ? `${(storageAnalytics.totalSize / 1e12).toFixed(1)} TB`
+                        : `${(storageAnalytics.totalSize / 1e9).toFixed(0)} GB`}
+                    </span>
+                  )}
+                </div>
+                {storageAnalytics ? (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <div className="text-micro text-muted-foreground font-medium mb-1">Video</div>
+                      <div className="flex flex-col gap-0.5">
+                        {storageAnalytics.byCodec.slice(0, 4).map(c => (
+                          <div key={c.codec} className="flex items-center justify-between text-caption">
+                            <span className="text-muted-foreground font-mono">{c.codec}</span>
+                            <span className="text-muted-foreground">{c.count.toLocaleString()}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-micro text-muted-foreground font-medium mb-1">Audio</div>
+                      <div className="flex flex-col gap-0.5">
+                        {(storageAnalytics.music?.byCodec || []).slice(0, 4).map(c => (
+                          <div key={c.codec} className="flex items-center justify-between text-caption">
+                            <span className="text-muted-foreground font-mono">{c.codec}</span>
+                            <span className="text-muted-foreground">{c.count.toLocaleString()}</span>
+                          </div>
+                        ))}
+                        {(!storageAnalytics.music || storageAnalytics.music.totalTracks === 0) && (
+                          <span className="text-caption text-muted-foreground/40">No music</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : <div className="text-caption text-muted-foreground">—</div>}
+              </div>
             </div>
           </div>
 
@@ -1604,9 +1604,10 @@ export function Dashboard({
                   <CircleFadingArrowUp className="w-4 h-4 text-muted-foreground" />
                   <h2 className="text-label font-semibold text-foreground">Upgrades</h2>
                   {duplicateCount > 0 && (
-                    <span className="text-caption bg-amber-500/20 text-amber-500 px-1.5 py-0.5 rounded-full font-medium"
-                      title={`${duplicateCount} duplicate ${duplicateCount === 1 ? 'movie' : 'movies'} across sources`}>
-                      {duplicateCount} dupe{duplicateCount !== 1 ? 's' : ''}
+                    <span title={`${duplicateCount} duplicate ${duplicateCount === 1 ? 'movie' : 'movies'} across sources`}>
+                      <Badge variant="warning">
+                        {duplicateCount} dupe{duplicateCount !== 1 ? 's' : ''}
+                      </Badge>
                     </span>
                   )}
                 </div>
@@ -1659,7 +1660,7 @@ export function Dashboard({
                       onClick={() => setUpgradeTab('movies')}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-caption font-medium transition-colors ${
                         upgradeTab === 'movies'
-                          ? 'bg-primary text-primary-foreground'
+                          ? 'bg-foreground text-background'
                           : 'bg-muted/50 text-muted-foreground hover:bg-muted'
                       }`}
                     >
@@ -1672,7 +1673,7 @@ export function Dashboard({
                       onClick={() => setUpgradeTab('tv')}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-caption font-medium transition-colors ${
                         upgradeTab === 'tv'
-                          ? 'bg-primary text-primary-foreground'
+                          ? 'bg-foreground text-background'
                           : 'bg-muted/50 text-muted-foreground hover:bg-muted'
                       }`}
                     >
@@ -1685,7 +1686,7 @@ export function Dashboard({
                       onClick={() => setUpgradeTab('music')}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-caption font-medium transition-colors ${
                         upgradeTab === 'music'
-                          ? 'bg-primary text-primary-foreground'
+                          ? 'bg-foreground text-background'
                           : 'bg-muted/50 text-muted-foreground hover:bg-muted'
                       }`}
                     >
@@ -1815,7 +1816,7 @@ export function Dashboard({
                           onClick={() => setCompletenessTab(tab.key)}
                           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-caption font-medium transition-colors ${
                             activeTab === tab.key
-                              ? 'bg-primary text-primary-foreground'
+                              ? 'bg-foreground text-background'
                               : 'bg-muted/50 text-muted-foreground hover:bg-muted'
                           }`}>
                           <tab.icon className="w-3.5 h-3.5" />
@@ -1823,7 +1824,7 @@ export function Dashboard({
                           {tab.count > 0 && (
                             <span className={`text-micro px-1 min-w-[16px] text-center rounded-full ${
                               activeTab === tab.key
-                                ? 'bg-primary-foreground/20'
+                                ? 'bg-background/20'
                                 : 'bg-muted-foreground/20'
                             }`}>
                               {tab.count}
