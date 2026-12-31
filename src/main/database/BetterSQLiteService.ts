@@ -1829,7 +1829,7 @@ export class BetterSQLiteService {
         created_at, updated_at
       ) VALUES (
         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now')
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
       )
       ON CONFLICT(source_id, plex_id) DO UPDATE SET
         library_id = excluded.library_id,
@@ -1876,7 +1876,7 @@ export class BetterSQLiteService {
         user_fixed_match = CASE WHEN media_items.user_fixed_match = 1 THEN 1 ELSE excluded.user_fixed_match END,
         play_count = MAX(excluded.play_count, media_items.play_count),
         last_watched_at = CASE WHEN excluded.last_watched_at IS NOT NULL AND (media_items.last_watched_at IS NULL OR excluded.last_watched_at > media_items.last_watched_at) THEN excluded.last_watched_at ELSE media_items.last_watched_at END,
-        updated_at = datetime('now')
+        updated_at = COALESCE(excluded.updated_at, datetime('now'))
     `)
 
     stmt.run(
@@ -1926,7 +1926,9 @@ export class BetterSQLiteService {
       item.tmdb_rating || null,
       item.user_fixed_match ? 1 : 0,
       item.play_count || 0,
-      item.last_watched_at || null
+      item.last_watched_at || null,
+      item.created_at || new Date().toISOString(),
+      item.updated_at || new Date().toISOString()
     )
 
     // Always look up by unique key — lastInsertRowid is unreliable after

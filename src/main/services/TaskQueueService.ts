@@ -1094,26 +1094,28 @@ export class TaskQueueService {
         }
       } catch (err) { console.error('[TaskQueue] Failed to create upgrade notification:', err) }
 
-      // Check for media issues detected during scan
+      // Check for NEW media issues detected during this scan (not previously notified)
       try {
         if (task.sourceId && (task.type === 'library-scan' || task.type === 'source-scan')) {
           const issueDb = getDatabase()
-          const issueCount = issueDb.getMediaIssueCount(task.sourceId)
-          if (issueCount > 0) {
-            const issues = issueDb.getMediaIssues(task.sourceId)
-            const summary = issues.slice(0, 3).map((i: { issue_type: string; series_title?: string; title: string }) => {
+          const allIssues = issueDb.getMediaIssues(task.sourceId) as Array<{ id?: number; issue_type: string; series_title?: string; title: string; created_at?: string }>
+          // Only notify about issues created during this scan session
+          const scanStart = task.startedAt || new Date().toISOString()
+          const newIssues = allIssues.filter(i => i.created_at && i.created_at >= scanStart)
+          if (newIssues.length > 0) {
+            const summary = newIssues.slice(0, 3).map(i => {
               const label = i.issue_type === 'missing_audio' ? 'missing audio' : i.issue_type === 'missing_video' ? 'missing video' : 'no media'
               const name = i.series_title ? `${i.series_title} — ${i.title}` : i.title
               return `${name}: ${label}`
             }).join('; ')
-            const extra = issueCount > 3 ? ` (+${issueCount - 3} more)` : ''
+            const extra = newIssues.length > 3 ? ` (+${newIssues.length - 3} more)` : ''
             issueDb.createNotification({
               type: 'info',
-              title: `${issueCount} media issue${issueCount !== 1 ? 's' : ''} detected`,
+              title: `${newIssues.length} new media issue${newIssues.length !== 1 ? 's' : ''} detected`,
               message: `${summary}${extra}`,
               sourceId: task.sourceId,
               sourceName: task.label || undefined,
-              itemCount: issueCount,
+              itemCount: newIssues.length,
             })
             emitNotificationCreated()
           }
