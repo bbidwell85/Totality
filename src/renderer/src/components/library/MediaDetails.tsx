@@ -515,7 +515,7 @@ export function MediaDetails({ mediaId, onClose, onRescan, onFixMatch, onDismiss
         className={`bg-card overflow-hidden flex flex-col shadow-2xl relative ${
           isMobile
             ? `w-full max-h-[90vh] rounded-t-[2rem] border border-border border-b-0 ${isClosing ? 'animate-slide-down' : 'animate-slide-up'}`
-            : 'rounded-xl w-full max-w-3xl max-h-[calc(100vh-48px)] border border-border'
+            : `rounded-xl w-full max-w-3xl max-h-[calc(100vh-48px)] border border-border transition-[opacity,transform] duration-200 ease-out ${isClosing ? 'opacity-0 scale-[0.96]' : 'animate-[zoom-in_200ms_ease-out]'}`
         }`}
         onClick={(e) => e.stopPropagation()}
       >

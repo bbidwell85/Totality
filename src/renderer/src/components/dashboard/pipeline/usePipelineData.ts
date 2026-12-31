@@ -88,6 +88,30 @@ export function usePipelineData(sourceId?: string) {
 
   useEffect(() => { void loadData() }, [loadData])
 
+  // Reload when wishlist, library, or scan events fire
+  useEffect(() => {
+    const reloadDebounced = (() => {
+      let timer: ReturnType<typeof setTimeout> | null = null
+      return () => { if (timer) clearTimeout(timer); timer = setTimeout(() => loadData(), 300) }
+    })()
+
+    const cleanups = [
+      window.electronAPI.onLibraryUpdated?.(() => reloadDebounced()),
+      window.electronAPI.onScanCompleted?.(() => reloadDebounced()),
+    ].filter(Boolean) as Array<() => void>
+
+    const wishlistHandler = () => reloadDebounced()
+    const exclusionsHandler = () => reloadDebounced()
+    window.addEventListener('wishlist-changed', wishlistHandler)
+    window.addEventListener('exclusions-changed', exclusionsHandler)
+
+    return () => {
+      cleanups.forEach(c => c())
+      window.removeEventListener('wishlist-changed', wishlistHandler)
+      window.removeEventListener('exclusions-changed', exclusionsHandler)
+    }
+  }, [loadData])
+
   const model = useMemo<PipelineModel | null>(() => {
     if (!rawData) return null
     return { upgrade: buildUpgrade(rawData, effectiveIsDark), missing: buildMissing(rawData, effectiveIsDark) }

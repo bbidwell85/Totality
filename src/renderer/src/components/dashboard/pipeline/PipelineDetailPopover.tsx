@@ -130,7 +130,7 @@ export function PipelineDetailPopover({
   return (
     <div
       ref={popoverRef}
-      className="absolute z-30 w-80 bg-card border border-border rounded-2xl overflow-hidden"
+      className="absolute z-30 w-80 bg-card border border-border rounded-2xl overflow-hidden animate-[zoom-in_150ms_ease-out]"
       style={{ ...positionStyle, boxShadow: '0 8px 32px rgba(0,0,0,0.35), 0 2px 8px rgba(0,0,0,0.2)' }}
     >
       {/* Header — draggable */}

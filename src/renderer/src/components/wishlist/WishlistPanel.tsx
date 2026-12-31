@@ -507,8 +507,8 @@ export function WishlistPanel({ isOpen, onClose, isMobile = false, inline = fals
       id="wishlist-panel"
       className={inline
         ? 'flex flex-col h-full overflow-hidden'
-        : `fixed top-[60px] bottom-4 right-4 w-[22rem] bg-card border border-border rounded-2xl shadow-xl z-[46] slide-panel flex flex-col overflow-hidden transition-opacity duration-200 ease-out ${
-            isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        : `fixed top-[60px] bottom-4 right-4 w-[22rem] bg-card border border-border rounded-2xl shadow-xl z-[46] slide-panel flex flex-col overflow-hidden transition-[opacity,transform] duration-200 ease-out ${
+            isOpen ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-4 pointer-events-none'
           }`
       }
       onKeyDown={handleKeyDown}

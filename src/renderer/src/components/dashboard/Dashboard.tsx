@@ -1411,8 +1411,8 @@ export function Dashboard({
       }}>
       {/* Expanded pipeline — full overlay */}
       {sankeyExpanded && (
-        <div className="absolute inset-0 z-20 flex flex-col">
-          <div className="bg-card rounded-2xl shadow-xl p-4 relative flex-1 flex flex-col min-h-0">
+        <div className="absolute inset-0 z-20 flex flex-col animate-[fade-in_200ms_ease-out]">
+          <div className="bg-card rounded-2xl shadow-xl p-4 relative flex-1 flex flex-col min-h-0 animate-[zoom-in_250ms_ease-out]">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 {sankeyExpanded === 'upgrade'

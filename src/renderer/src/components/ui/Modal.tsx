@@ -57,7 +57,7 @@ export function Modal({ isOpen, onClose, title, size = 'md', children, footer, h
 
   return (
     <div
-      className="fixed inset-0 bg-black/60 flex items-center justify-center z-50"
+      className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 animate-[fade-in_200ms_ease-out]"
       onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
       role="dialog"
       aria-modal="true"
@@ -68,7 +68,7 @@ export function Modal({ isOpen, onClose, title, size = 'md', children, footer, h
         tabIndex={-1}
         className={[
           'bg-card border border-border rounded-2xl shadow-xl w-full max-h-[90vh] flex flex-col',
-          'focus:outline-hidden',
+          'focus:outline-hidden animate-[zoom-in_200ms_ease-out]',
           sizeClasses[size],
         ].join(' ')}
         onClick={(e) => e.stopPropagation()}
