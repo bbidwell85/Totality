@@ -168,19 +168,13 @@ export class WishlistCompletionService {
         count = db.getEpisodeCountForSeries(seriesName)
       }
 
-      // Fallback: check series_completeness table by TMDB ID
-      if (count === 0 && item.tmdb_id) {
-        // series_completeness stores the series TMDB ID, media_items stores episode TMDB IDs
+      // Fallback for whole-series wishlist items (no specific season): check if ANY episodes exist
+      // Only use broad fallbacks when season_number is null — specific season checks must stay precise
+      if (count === 0 && item.season_number == null && item.tmdb_id) {
         const seriesRecord = db.getSeriesCompletenessByTmdbId?.(item.tmdb_id)
         if (seriesRecord && seriesRecord.owned_episodes > 0) {
           count = seriesRecord.owned_episodes
         }
-      }
-
-      // Final fallback: check media_items by TMDB ID directly (works for movies in collections)
-      if (count === 0 && item.tmdb_id) {
-        const found = db.getMediaItemsByTmdbIds([item.tmdb_id])
-        if (found.size > 0) count = 1
       }
 
       console.log(`[WishlistCompletion]   Season check: "${seriesName}" S${item.season_number ?? 'any'} tmdb=${item.tmdb_id} → ${count} episodes found`)
