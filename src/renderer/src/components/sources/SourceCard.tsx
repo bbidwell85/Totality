@@ -60,7 +60,7 @@ function getErrorDetails(error: string, source: MediaSourceResponse, allSources:
       const duplicateNames = duplicates.map(d => d.display_name).join(', ')
       return {
         message: 'Authentication failed - possible server conflict',
-        suggestion: `This source shares the same server URL (${serverUrl}) with: ${duplicateNames}. Each source needs its own server instance. If you're running both Jellyfin and Emby, they must be on different ports.`,
+        suggestion: `This source shares the same server URL (${serverUrl}) with: ${duplicateNames}. Each source needs its own server instance.`,
         isDuplicateUrl: true
       }
     }

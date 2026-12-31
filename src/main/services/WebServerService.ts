@@ -620,12 +620,6 @@ export class WebServerService {
         parsedUrl.searchParams.set('height', '450')
       }
     }
-    // Jellyfin/Emby: add maxWidth if not already specified (API supports it natively)
-    const isJellyfinEmby = parsedUrl.pathname.includes('/Items/') && parsedUrl.pathname.includes('/Images/')
-    if (isJellyfinEmby && !parsedUrl.searchParams.has('maxWidth')) {
-      parsedUrl.searchParams.set('maxWidth', '600')
-      parsedUrl.searchParams.set('quality', '80')
-    }
     const finalUrl = parsedUrl.toString()
 
     // Build cache key without auth tokens so cache survives across sessions

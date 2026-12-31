@@ -3,10 +3,7 @@
 // Provider types supported by the application
 export type ProviderType = 'plex'
 
-// Syncable tag fields on music tracks
-export type SyncField = 'mood' | 'genre'
-
-// Media source configuration (Plex, Jellyfin, Emby, Kodi servers)
+// Media source configuration (Plex servers)
 export interface MediaSource {
   id?: number
   source_id: string
@@ -20,71 +17,14 @@ export interface MediaSource {
   updated_at: string
 }
 
-// Parsed connection config for different providers
+// Parsed connection config for Plex
 export interface PlexConnectionConfig {
   token: string
   serverUrl: string
   serverId: string
 }
 
-export interface JellyfinConnectionConfig {
-  serverUrl: string
-  apiKey: string
-  userId?: string
-  username?: string
-}
-
-export interface EmbyConnectionConfig {
-  serverUrl: string
-  apiKey: string
-  userId?: string
-  username?: string
-}
-
-export interface KodiConnectionConfig {
-  host: string
-  port: number
-  username?: string
-  password?: string
-}
-
-export interface KodiLocalConnectionConfig {
-  databasePath: string
-  databaseVersion?: number
-  musicDatabasePath?: string | null
-  musicDatabaseVersion?: number | null
-  includeVideo?: boolean
-  includeMusic?: boolean
-}
-
-export interface KodiMySQLConnectionConfig {
-  host: string
-  port: number
-  username: string
-  password: string
-  videoDatabaseName?: string
-  videoDatabaseVersion?: number
-  musicDatabaseName?: string
-  musicDatabaseVersion?: number
-  databasePrefix?: string
-  ssl?: boolean
-  connectionTimeout?: number
-}
-
-export interface LocalFolderConnectionConfig {
-  folderPath: string
-  mediaType: 'movies' | 'tvshows' | 'music' | 'mixed'
-  name?: string
-}
-
-export type ConnectionConfig =
-  | PlexConnectionConfig
-  | JellyfinConnectionConfig
-  | EmbyConnectionConfig
-  | KodiConnectionConfig
-  | KodiLocalConnectionConfig
-  | KodiMySQLConnectionConfig
-  | LocalFolderConnectionConfig
+export type ConnectionConfig = PlexConnectionConfig
 
 // Audio track information for multi-track support
 export interface AudioTrack {

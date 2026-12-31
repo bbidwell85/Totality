@@ -1,8 +1,7 @@
 /**
  * MediaProvider Interface
  *
- * Defines the common interface for all media library providers
- * (Plex, Jellyfin, Emby, Kodi)
+ * Defines the common interface for the Plex media library provider.
  */
 
 // Import and re-export shared IPC types
@@ -14,53 +13,9 @@ export type { MediaIssue }
 // Provider types supported by the application
 export type ProviderType = 'plex'
 
-// Credentials for different provider types
+// Credentials for Plex provider
 export interface ProviderCredentials {
-  // Plex: OAuth token
   token?: string
-
-  // Jellyfin/Emby: Server URL + credentials
-  serverUrl?: string
-  apiKey?: string
-  accessToken?: string
-  username?: string
-  password?: string
-
-  // Kodi: JSON-RPC connection
-  host?: string
-  port?: number
-
-  // Kodi MySQL: Database connection
-  videoDatabaseName?: string
-  musicDatabaseName?: string
-  databasePrefix?: string
-  ssl?: boolean
-  connectionTimeout?: number
-  videoDatabaseVersion?: number
-
-  // Kodi Local: Local database access
-  databasePath?: string
-  databaseVersion?: number
-  musicDatabasePath?: string
-  includeVideo?: boolean
-  includeMusic?: boolean
-
-  // MediaMonkey: Local database access
-  mediamonkeyDatabasePath?: string
-  mediamonkeyVersion?: 4 | 5
-
-  // Local folder
-  folderPath?: string
-  mediaType?: 'movies' | 'tvshows' | 'mixed'
-  name?: string
-  customLibraries?: Array<{
-    name: string
-    path: string
-    mediaType: 'movies' | 'tvshows' | 'music'
-    enabled: boolean
-  }>
-
-  // Common
   userId?: string
 }
 

@@ -25,7 +25,7 @@ function needsProxy(url: string): boolean {
       if (h === 'image.tmdb.org' || h.endsWith('.tmdb.org')) return false
       if (h === 'coverartarchive.org') return false
     }
-    // Proxy everything else: Plex (*.plex.direct, local IPs), Jellyfin, Emby, Kodi, etc.
+    // Proxy everything else: Plex (*.plex.direct, local IPs), etc.
     return true
   } catch {
     return false

@@ -1,9 +1,9 @@
 /**
  * MediaNormalizer Service
  *
- * Provides unified normalization for media metadata across all providers
- * (Plex, Jellyfin, Emby, Kodi). Ensures consistent codec names, bitrates,
- * resolutions, and other technical properties.
+ * Provides unified normalization for media metadata from Plex.
+ * Ensures consistent codec names, bitrates, resolutions, and other
+ * technical properties.
  */
 
 // ============================================================================
@@ -125,7 +125,7 @@ export function normalizeAudioCodec(codec: string | null | undefined, profile?: 
   const codecLower = codec.toLowerCase().trim()
   const profileLower = (profile || '').toLowerCase().trim()
 
-  // Plex/FFprobe sends DTS variants as codec 'dca'/'dts' + profile to distinguish
+  // Plex sends DTS variants as codec 'dca'/'dts' + profile to distinguish
   if (codecLower === 'dca' || (codecLower === 'dts' && profileLower)) {
     if (profileLower === 'ma' || profileLower.includes('dts-hd ma')) return 'DTS-HD MA'
     if (profileLower === 'hra' || profileLower.includes('dts-hd hra') || profileLower.includes('dts-hd hr')) return 'DTS-HD'
@@ -335,7 +335,7 @@ export function normalizeHdrFormat(
   bitDepth: number | null | undefined,
   profile: string | null | undefined
 ): string | undefined {
-  // Check explicit HDR type first (Kodi, some Jellyfin)
+  // Check explicit HDR type first
   if (hdrType) {
     const hdrLower = hdrType.toLowerCase()
 
@@ -550,7 +550,7 @@ export function normalizeSampleRate(
 export function normalizeContainer(container: string | null | undefined): string {
   if (!container) return ''
 
-  // Emby may return comma-separated containers (e.g., "matroska,webm") — use the first
+  // Some sources return comma-separated containers (e.g., "matroska,webm") — use the first
   const containerLower = container.split(',')[0].toLowerCase().trim()
 
   // Common video containers

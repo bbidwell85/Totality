@@ -12,6 +12,7 @@ export const RPC_CHANNEL_MAP: Record<string, string> = {
   appReady: 'app:ready', // Note: this is ipcRenderer.send, not invoke
   getAppVersion: 'app:getVersion',
   openExternal: 'app:openExternal',
+  showInFolder: 'app:showInFolder',
 
   // Media Sources
   sourcesAdd: 'sources:add',
@@ -50,6 +51,7 @@ export const RPC_CHANNEL_MAP: Record<string, string> = {
   qualityGetResolutionBreakdown: 'quality:getResolutionBreakdown',
   qualityGetSnapshots: 'quality:getSnapshots',
   qualityGetRecommendedFormat: 'quality:getRecommendedFormat',
+  qualityExportSankeyData: 'quality:exportSankeyData',
 
   // Database - Media Items
   getMediaItems: 'db:getMediaItems',
@@ -291,6 +293,7 @@ onNewLog: 'logs:new',
 export const WEB_DENIED_CHANNELS = new Set([
   // File system / shell operations
   'app:openExternal',
+  'app:showInFolder',
   'db:openFolder',
   'db:export',
   'db:exportCSV',

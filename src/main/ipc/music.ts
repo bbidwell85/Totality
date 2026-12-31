@@ -364,7 +364,7 @@ export function registerMusicHandlers(): void {
   /**
    * Analyze completeness for all artists AND all albums in one pass
    * Uses the public MusicBrainz API
-   * For local sources (kodi-local, local), also fetches artwork from Cover Art Archive
+   * Uses the public MusicBrainz API for completeness data
    *
    * @param sourceId Optional source ID to scope analysis
    */

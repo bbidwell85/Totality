@@ -122,7 +122,7 @@ function AboutTab() {
 
       {/* Description */}
       <p className="text-label text-muted-foreground">
-        Analyze media library quality, track completeness, and discover upgrades across your Plex, Jellyfin, Emby, Kodi, MediaMonkey, and local folder collections.
+        Analyze media library quality, track completeness, and discover upgrades across your Plex collections.
       </p>
 
       {/* Features */}
@@ -131,14 +131,13 @@ function AboutTab() {
           Features
         </h3>
         <ul className="list-disc list-inside text-label text-muted-foreground space-y-2">
-          <li>Multi-source library scanning (Plex, Jellyfin, Emby, Kodi, Local Folders, MediaMonkey)</li>
+          <li>Plex library scanning for movies, TV shows, and music</li>
           <li>Video and audio quality analysis with tier-based scoring and TMDB ratings</li>
           <li>TV series, movie collection, music, and director/actor filmography completeness</li>
           <li>Wishlist with Plex and Trakt watchlist sync, barcode scanner for quick adds</li>
           <li>Mobile and web access — browse your library from any device on your network</li>
           <li>Storage analytics, codec migration tracking, and duplicate detection</li>
           <li>Watch history tracking with smart upgrade priority</li>
-          <li>Tag sync (mood/genre) across Plex, MediaMonkey, and Kodi</li>
           <li>Release alerts for upcoming wishlist items</li>
         </ul>
       </div>
@@ -252,17 +251,13 @@ function CreditsTab() {
           <TechLink name="Tailwind CSS" url="https://tailwindcss.com" license="MIT" />
           <TechLink name="Lucide Icons" url="https://lucide.dev" license="ISC" />
           <TechLink name="better-sqlite3" url="https://github.com/WiseLibs/better-sqlite3" license="MIT" />
-          <TechLink name="SQL.js" url="https://sql.js.org" license="MIT" />
           <TechLink name="electron-updater" url="https://www.electron.build/auto-update" license="MIT" />
           <TechLink name="react-window" url="https://react-window.vercel.app" license="MIT" />
           <TechLink name="dnd-kit" url="https://dndkit.com" license="MIT" />
           <TechLink name="Zod" url="https://zod.dev" license="MIT" />
           <TechLink name="html5-qrcode" url="https://github.com/mebjas/html5-qrcode" license="Apache 2.0" />
-          <TechLink name="mysql2" url="https://github.com/sidorares/node-mysql2" license="MIT" />
           <TechLink name="ws" url="https://github.com/websockets/ws" license="MIT" />
           <TechLink name="selfsigned" url="https://github.com/jfromaniello/selfsigned" license="MIT" />
-          <TechLink name="chokidar" url="https://github.com/paulmillr/chokidar" license="MIT" />
-          <TechLink name="adm-zip" url="https://github.com/cthackers/adm-zip" license="MIT" />
         </div>
       </section>
 
@@ -302,7 +297,7 @@ function LegalTab() {
             <span className="text-foreground font-semibold">Local Storage:</span> All media library data is stored locally on your device in an SQLite database and is never transmitted to external servers.
           </p>
           <p>
-            <span className="text-foreground font-semibold">API Communication:</span> Totality communicates with your configured media servers (Plex, Jellyfin, Emby, Kodi) and metadata APIs (TMDB, MusicBrainz) to retrieve library and metadata information. Watchlist sync connects to Plex and Trakt APIs.
+            <span className="text-foreground font-semibold">API Communication:</span> Totality communicates with your Plex server and metadata APIs (TMDB, MusicBrainz) to retrieve library and metadata information. Watchlist sync connects to Plex and Trakt APIs.
           </p>
           <p>
             <span className="text-foreground font-semibold">Credential Security:</span> Server credentials and API keys are encrypted using your operating system's secure storage (Windows DPAPI, macOS Keychain, or Linux Secret Service).
@@ -323,7 +318,7 @@ function LegalTab() {
         </h3>
         <div className="space-y-2">
           <p>
-            <span className="text-foreground font-semibold">Media Servers:</span> Plex is a trademark of Plex, Inc. Jellyfin is a trademark of the Jellyfin Contributors. Emby is a trademark of Emby LLC. Kodi is a trademark of the XBMC Foundation. MediaMonkey is a trademark of Ventis Media Inc.
+            <span className="text-foreground font-semibold">Media Servers:</span> Plex is a trademark of Plex, Inc.
           </p>
           <p>
             <span className="text-foreground font-semibold">Sync:</span> Trakt is a trademark of Trakt, Inc.

@@ -1,7 +1,7 @@
 /**
  * MusicScannerUtils
  *
- * Shared utilities for music scanning across all providers.
+ * Shared utilities for music scanning used by the Plex provider.
  * Contains codec detection, hi-res detection, and album statistics calculation.
  */
 
@@ -56,42 +56,6 @@ export function extractMusicBrainzId(
   }
 
   return undefined
-}
-
-/**
- * Guess audio codec from file path extension.
- * Consolidated version used by Kodi and MediaMonkey providers.
- */
-export function guessCodecFromExtension(filePath: string): string {
-  const ext = filePath.split('.').pop()?.toLowerCase() || ''
-  const codecMap: Record<string, string> = {
-    flac: 'flac',
-    mp3: 'mp3',
-    m4a: 'aac',
-    aac: 'aac',
-    ogg: 'vorbis',
-    opus: 'opus',
-    wav: 'pcm',
-    wma: 'wma',
-    ape: 'ape',
-    wv: 'wavpack',
-    aiff: 'aiff',
-    aif: 'aiff',
-    alac: 'alac',
-    dsf: 'dsd',
-    dff: 'dsd',
-  }
-  return codecMap[ext] || 'unknown'
-}
-
-/**
- * Parse Kodi-style mood string (` / ` separated) into JSON array string.
- * Returns undefined if no moods.
- */
-export function parseKodiMoodString(mood?: string | null): string | undefined {
-  if (!mood) return undefined
-  const moods = mood.split(' / ').map(m => m.trim()).filter(Boolean)
-  return moods.length > 0 ? JSON.stringify(moods) : undefined
 }
 
 /**
@@ -150,24 +114,3 @@ export function calculateAlbumStats(tracks: MusicTrack[]): AlbumStats {
   }
 }
 
-/**
- * Common provider IDs keys for MusicBrainz across different providers
- */
-export const MUSICBRAINZ_ARTIST_KEYS = [
-  'MusicBrainzArtist',      // Jellyfin/Emby
-  'musicbrainzartistid',    // Kodi
-  'MusicBrainzArtistId',    // Alternative casing
-]
-
-export const MUSICBRAINZ_ALBUM_KEYS = [
-  'MusicBrainzAlbum',       // Jellyfin/Emby
-  'MusicBrainzReleaseGroup',// Jellyfin/Emby (release group)
-  'musicbrainzalbumid',     // Kodi
-  'MusicBrainzAlbumId',     // Alternative casing
-]
-
-export const MUSICBRAINZ_TRACK_KEYS = [
-  'MusicBrainzTrack',       // Jellyfin/Emby
-  'musicbrainztrackid',     // Kodi
-  'MusicBrainzTrackId',     // Alternative casing
-]

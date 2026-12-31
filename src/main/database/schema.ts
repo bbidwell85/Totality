@@ -5,7 +5,7 @@ export const DATABASE_SCHEMA = `
 -- Totality Database Schema
 -- SQLite database for storing media library analysis and recommendations
 
--- Media sources table (Plex, Jellyfin, Emby, Kodi servers)
+-- Media sources table (Plex servers)
 CREATE TABLE IF NOT EXISTS media_sources (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   source_id TEXT NOT NULL UNIQUE,

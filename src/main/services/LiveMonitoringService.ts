@@ -1,18 +1,16 @@
 import { getErrorMessage } from './utils/errorUtils'
 /**
- * LiveMonitoringService - Background service for detecting media library changes
+ * LiveMonitoringService - Background service for detecting Plex library changes
  *
  * Features:
- * - File watching for local sources using chokidar
- * - Polling for remote sources (Plex, Jellyfin, Emby, Kodi)
+ * - Polling for Plex sources on configurable intervals
  * - Pauses during manual scans to avoid conflicts
  * - Respects user_fixed_match during scans
- * - Configurable polling intervals per provider type
+ * - Configurable polling intervals
  * - Notifications for both added AND updated items
  */
 
 import { BrowserWindow } from 'electron'
-import * as chokidar from 'chokidar'
 import { getDatabase } from '../database/getDatabase'
 import { getSourceManager } from './SourceManager'
 import { getLoggingService } from './LoggingService'
@@ -43,10 +41,6 @@ export class LiveMonitoringService {
   private activePolls: Set<string> = new Set()
   private lastCheckTimes: Map<string, Date> = new Map()
 
-  // File watching state (for local sources)
-  private fileWatchers: Map<string, chokidar.FSWatcher> = new Map()
-  private fileChangeDebounce: Map<string, NodeJS.Timeout> = new Map()
-  private pendingFileChanges: Map<string, Set<string>> = new Map()
   private startupTimer: NodeJS.Timeout | null = null
 
   // Timing constants
@@ -204,21 +198,6 @@ export class LiveMonitoringService {
     }
     this.pollingTimers.clear()
 
-    // Close all file watchers (fire-and-forget, but log errors)
-    for (const [sourceId, watcher] of this.fileWatchers) {
-      watcher.close().catch((err) => {
-        console.error(`[LiveMonitoring] Error closing watcher for ${sourceId}:`, err)
-      })
-      console.log(`[LiveMonitoring] Stopped watching ${sourceId}`)
-    }
-    this.fileWatchers.clear()
-
-    // Clear debounce timers
-    for (const timer of this.fileChangeDebounce.values()) {
-      clearTimeout(timer)
-    }
-    this.fileChangeDebounce.clear()
-    this.pendingFileChanges.clear()
     this.lastCheckTimes.clear()
 
     this.isActive = false
@@ -243,18 +222,6 @@ export class LiveMonitoringService {
     }
     this.pollingTimers.clear()
 
-    // Clear debounce timers for file changes
-    for (const timer of this.fileChangeDebounce.values()) {
-      clearTimeout(timer)
-    }
-    this.fileChangeDebounce.clear()
-
-    // Clear pending file changes to avoid processing stale data on resume
-    this.pendingFileChanges.clear()
-
-    // Keep file watchers running but they won't trigger scans while paused
-    // New changes will accumulate in pendingFileChanges but get cleared on resume
-
     this.isPausedByTaskQueue = true
     this.isActive = false
     this.sendStatusUpdate()
@@ -271,9 +238,6 @@ export class LiveMonitoringService {
 
     console.log('[LiveMonitoring] Resuming after task queue - restarting timers')
     this.emitDebugEvent('info', 'Monitoring resumed after scan')
-
-    // Clear any accumulated file changes to avoid flooding
-    this.pendingFileChanges.clear()
 
     this.isPausedByTaskQueue = false
 
@@ -897,24 +861,6 @@ export class LiveMonitoringService {
       this.pollingTimers.delete(sourceId)
     }
 
-    // Stop file watcher (fire-and-forget with error logging)
-    const watcher = this.fileWatchers.get(sourceId)
-    if (watcher) {
-      this.fileWatchers.delete(sourceId) // Remove from map first to prevent double-close
-      watcher.close().catch((err) => {
-        console.error(`[LiveMonitoring] Error closing watcher for removed source ${sourceId}:`, err)
-      })
-    }
-
-    // Clear debounce timer
-    const debounce = this.fileChangeDebounce.get(sourceId)
-    if (debounce) {
-      clearTimeout(debounce)
-      this.fileChangeDebounce.delete(sourceId)
-    }
-
-    // Clear pending changes and check times
-    this.pendingFileChanges.delete(sourceId)
     this.lastCheckTimes.delete(sourceId)
   }
 }

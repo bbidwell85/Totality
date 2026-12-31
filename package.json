@@ -27,9 +27,7 @@
     "quality",
     "upgrade",
     "electron",
-    "plex",
-    "jellyfin",
-    "emby"
+    "plex"
   ],
   "author": "Brandon Bidwell",
   "license": "MIT",
@@ -39,9 +37,7 @@
     "@dnd-kit/modifiers": "^9.0.0",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
-    "adm-zip": "^0.6.1",
     "better-sqlite3": "^12.8.0",
-    "chokidar": "^5.0.0",
     "d3": "^7.9.2",
     "d3-sankey": "^0.12.3",
     "electron-updater": "^6.8.3",
@@ -54,13 +50,9 @@
     "ws": "^8.22.0",
     "zod": "^4.3.6"
   },
-  "optionalDependencies": {
-    "mysql2": "^3.16.2",
-    "sql.js": "^1.10.3"
-  },
+  "optionalDependencies": {},
   "devDependencies": {
     "@tailwindcss/postcss": "^4.2.2",
-    "@types/adm-zip": "^0.5.8",
     "@types/better-sqlite3": "^7.6.13",
     "@types/d3": "^7.4.3",
     "@types/d3-sankey": "^0.12.5",
@@ -68,7 +60,6 @@
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
     "@types/react-window": "^1.8.8",
-    "@types/sql.js": "^1.4.10",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^5.2.0",
     "@vitest/coverage-istanbul": "^4.0.18",

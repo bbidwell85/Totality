@@ -29,123 +29,7 @@ interface CollectionInfo {
   ownedMovies: MediaItem[]
 }
 
-interface TMDBLookupProgress {
-  current: number
-  total: number
-  currentItem: string
-  phase: 'lookup'
-}
-
 export class MovieCollectionService extends CancellableOperation {
-  /**
-   * Look up TMDB IDs for movies that don't have them
-   * This is primarily for local sources (kodi-local, local) that may not have TMDB metadata
-   * Uses IMDB ID lookup and title+year search as fallbacks
-   */
-  private async lookupMissingTMDBIds(
-    movies: MediaItem[],
-    onProgress?: (progress: TMDBLookupProgress) => void
-  ): Promise<{ updated: number; failed: number }> {
-    const db = getDatabase()
-    const tmdb = getTMDBService()
-
-    // Filter to movies without TMDB IDs
-    const moviesWithoutTmdb = movies.filter(m => !m.tmdb_id)
-
-    if (moviesWithoutTmdb.length === 0) {
-      return { updated: 0, failed: 0 }
-    }
-
-    console.log(`[MovieCollectionService] Looking up TMDB IDs for ${moviesWithoutTmdb.length} movies`)
-
-    let updated = 0
-    let failed = 0
-    const BATCH_SIZE = 5
-
-    for (let i = 0; i < moviesWithoutTmdb.length; i += BATCH_SIZE) {
-      // Check for cancellation
-      if (this.isCancelled()) {
-        console.log(`[MovieCollectionService] TMDB lookup cancelled at ${i}/${moviesWithoutTmdb.length}`)
-        break
-      }
-
-      const batch = moviesWithoutTmdb.slice(i, i + BATCH_SIZE)
-
-      // Process batch in parallel
-      const results = await Promise.allSettled(
-        batch.map(async (movie) => {
-          let tmdbId: string | null = null
-
-          // Method 1: Try IMDB ID lookup via /find endpoint
-          if (movie.imdb_id && movie.imdb_id.startsWith('tt')) {
-            try {
-              const findResult = await tmdb.findByExternalId(movie.imdb_id, 'imdb_id')
-              if (findResult.movie_results && findResult.movie_results.length > 0) {
-                tmdbId = String(findResult.movie_results[0].id)
-                console.log(`[MovieCollectionService] Found "${movie.title}" via IMDB: ${tmdbId}`)
-              }
-            } catch (error) {
-              // Continue to title search
-            }
-          }
-
-          // Method 2: Fall back to title + year search
-          if (!tmdbId) {
-            try {
-              const searchResults = await tmdb.searchMovie(movie.title, movie.year)
-              if (searchResults.results && searchResults.results.length > 0) {
-                // Try to find exact match by year first
-                const exactMatch = searchResults.results.find(r => {
-                  const resultYear = r.release_date ? parseInt(r.release_date.split('-')[0], 10) : null
-                  return resultYear === movie.year
-                })
-                const bestMatch = exactMatch || searchResults.results[0]
-                tmdbId = String(bestMatch.id)
-                console.log(`[MovieCollectionService] Found "${movie.title}" via search: ${tmdbId}`)
-              }
-            } catch (error) {
-              console.warn(`[MovieCollectionService] Search failed for "${movie.title}":`, error)
-            }
-          }
-
-          if (tmdbId && movie.id) {
-            // Update the movie with the TMDB ID
-            await db.updateMovieWithTMDBId(movie.id, tmdbId)
-            return { movie, tmdbId, success: true }
-          }
-
-          return { movie, tmdbId: null, success: false }
-        })
-      )
-
-      // Count results
-      for (const result of results) {
-        if (result.status === 'fulfilled') {
-          if (result.value.success) {
-            updated++
-          } else {
-            failed++
-          }
-        } else {
-          failed++
-        }
-      }
-
-      // Update progress
-      onProgress?.({
-        current: Math.min(i + BATCH_SIZE, moviesWithoutTmdb.length),
-        total: moviesWithoutTmdb.length,
-        currentItem: batch[0]?.title || '',
-        phase: 'lookup',
-      })
-    }
-
-    getLoggingService().verbose('[MovieCollectionService]',
-      `TMDB ID lookup: ${updated} found, ${failed} failed out of ${moviesWithoutTmdb.length} movies`)
-    console.log(`[MovieCollectionService] TMDB lookup complete: ${updated} updated, ${failed} failed`)
-    return { updated, failed }
-  }
-
 
   /**
    * Fetch collection poster URLs from Plex for a given library.
@@ -234,52 +118,13 @@ export class MovieCollectionService extends CancellableOperation {
    * This merges ownership from multiple sources for accurate collection completeness
    */
   private async getMoviesDeduplicatedByTmdbId(
-    onProgress?: (progress: CollectionAnalysisProgress) => void
+    _onProgress?: (progress: CollectionAnalysisProgress) => void
   ): Promise<MediaItem[]> {
     const db = getDatabase()
 
     // Get all movies from all sources
     const allMovies = db.getMediaItems({ type: 'movie' }) as MediaItem[]
     console.log(`[MovieCollectionService] Cross-provider deduplication: ${allMovies.length} total movies`)
-
-    // For any source that's local, we need TMDB IDs first
-    const sources = db.getMediaSources() as Array<{ id: number; source_type: string }>
-    const localSourceIds = new Set(
-      sources
-        .filter((s: typeof sources[0]) => s.source_type === 'kodi-local' || s.source_type === 'local')
-        .map((s: typeof sources[0]) => String(s.id))
-    )
-
-    // Check if any movies from local sources need TMDB ID lookups
-    const localMoviesWithoutTmdb = allMovies.filter(
-      m => m.source_id && localSourceIds.has(m.source_id) && !m.tmdb_id
-    )
-
-    if (localMoviesWithoutTmdb.length > 0) {
-      console.log(`[MovieCollectionService] Looking up TMDB IDs for ${localMoviesWithoutTmdb.length} local movies`)
-
-      const lookupProgressWrapper = onProgress ? (progress: TMDBLookupProgress) => {
-        onProgress({
-          current: progress.current,
-          total: progress.total,
-          currentItem: `Looking up: ${progress.currentItem}`,
-          phase: 'scanning',
-        })
-      } : undefined
-
-      await this.lookupMissingTMDBIds(localMoviesWithoutTmdb, lookupProgressWrapper)
-
-      // Check for cancellation after lookup
-      if (this.isCancelled()) {
-        return []
-      }
-
-      // Re-fetch all movies to get updated TMDB IDs
-      const updatedMovies = db.getMediaItems({ type: 'movie' }) as MediaItem[]
-      const deduplicated = this.deduplicateMoviesByTmdbId(updatedMovies)
-      console.log(`[MovieCollectionService] After deduplication: ${deduplicated.length} unique movies`)
-      return deduplicated
-    }
 
     const deduplicated = this.deduplicateMoviesByTmdbId(allMovies)
     console.log(`[MovieCollectionService] After deduplication: ${deduplicated.length} unique movies`)
@@ -407,8 +252,7 @@ export class MovieCollectionService extends CancellableOperation {
     // Initialize TMDB service
     await tmdb.initialize()
 
-    // Check source type for special handling
-    const isLocalSource = false
+    // Check source type for Plex-specific handling
     let isPlexSource = false
     if (sourceId) {
       const source = db.getMediaSourceById(sourceId)
@@ -441,34 +285,6 @@ export class MovieCollectionService extends CancellableOperation {
     } else {
       // Get movies from specific source/library
       movies = db.getMediaItems(filters) as MediaItem[]
-    }
-
-    // For local sources, look up TMDB IDs for movies that don't have them
-    if (isLocalSource && !deduplicateByTmdbId) {
-      const moviesWithoutTmdb = movies.filter(m => !m.tmdb_id)
-      if (moviesWithoutTmdb.length > 0) {
-        console.log(`[MovieCollectionService] Looking up TMDB IDs for ${moviesWithoutTmdb.length} movies without them`)
-
-        // Create a lookup progress wrapper that maps to CollectionAnalysisProgress
-        const lookupProgressWrapper = onProgress ? (progress: TMDBLookupProgress) => {
-          onProgress({
-            current: progress.current,
-            total: progress.total,
-            currentItem: `Looking up: ${progress.currentItem}`,
-            phase: 'scanning', // Use scanning phase for lookup
-          })
-        } : undefined
-
-        await this.lookupMissingTMDBIds(movies, lookupProgressWrapper)
-
-        // Check for cancellation after lookup
-        if (this.isCancelled()) {
-          return { completed: false, analyzed: 0, skipped: 0, failures: 0 }
-        }
-
-        // Re-fetch movies to get updated TMDB IDs
-        movies = db.getMediaItems(filters) as MediaItem[]
-      }
     }
 
     // Filter to only movies with TMDB IDs
@@ -518,16 +334,6 @@ export class MovieCollectionService extends CancellableOperation {
 
         if (result.status === 'fulfilled' && result.value) {
           const details: TMDBMovieDetails = result.value
-
-          // Update artwork for local sources
-          if (isLocalSource && sourceId && details.poster_path) {
-            const posterUrl = tmdb.buildImageUrl(details.poster_path, 'w500') || undefined
-            if (posterUrl) {
-              await db.updateMediaItemArtwork(sourceId, movie.plex_id, {
-                posterUrl: posterUrl,
-              })
-            }
-          }
 
           // Check if movie belongs to a collection
           if (details.belongs_to_collection) {

@@ -12,7 +12,6 @@ export const SETTING_KEYS = {
   // API keys & services
   tmdb_api_key: 'tmdb_api_key',
 musicbrainz_api_token: 'musicbrainz_api_token',
-  musicbrainz_name_correction: 'musicbrainz_name_correction',
   plex_token: 'plex_token',
   plex_server_id: 'plex_server_id',
   plex_server_url: 'plex_server_url',
@@ -66,9 +65,7 @@ musicbrainz_api_token: 'musicbrainz_api_token',
   auto_update_enabled: 'auto_update_enabled',
   theme: 'theme',
   theme_mode: 'theme_mode',
-  mood_source_of_truth: 'mood_source_of_truth',
   store_region: 'store_region',
-  nfs_mount_mappings: 'nfs_mount_mappings',
   last_scan_time: 'last_scan_time',
 
   // Sync settings (Trakt)

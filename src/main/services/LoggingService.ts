@@ -24,7 +24,6 @@ export interface SourceInfo {
 }
 
 export interface DiagnosticInfo {
-  ffprobe: { available: boolean; version: string | null; bundled: boolean }
   database: { path: string; sizeMB: number }
   libraries: { sourceName: string; sourceType: string; itemCount: number }[]
   monitoring: { enabled: boolean }
@@ -461,11 +460,6 @@ class LoggingService {
 
     const diagnosticLines: string[] = []
     if (diagnostics) {
-      const ff = diagnostics.ffprobe
-      const ffStatus = ff.available
-        ? `available (${ff.version ? `v${ff.version}` : 'unknown version'}, ${ff.bundled ? 'bundled' : 'system'})`
-        : 'not available'
-      diagnosticLines.push(`FFprobe: ${ffStatus}`)
       const dbFileName = diagnostics.database.path !== 'unknown' ? diagnostics.database.path.split(/[/\\]/).pop() : 'unknown'
       diagnosticLines.push(`Database: ${dbFileName} (${diagnostics.database.sizeMB} MB)`)
       if (diagnostics.libraries.length > 0) {

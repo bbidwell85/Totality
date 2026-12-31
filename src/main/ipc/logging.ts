@@ -83,14 +83,12 @@ async function getDiagnosticInfo(): Promise<DiagnosticInfo> {
     }))
 
     return {
-      ffprobe: { available: false, version: null, bundled: false },
       database: { path: path.basename(dbPath), sizeMB: dbSizeMB },
       libraries,
       monitoring: { enabled: monitoring.isMonitoringActive() },
     }
   } catch {
     return {
-      ffprobe: { available: false, version: null, bundled: false },
       database: { path: 'unknown', sizeMB: 0 },
       libraries: [],
       monitoring: { enabled: false },

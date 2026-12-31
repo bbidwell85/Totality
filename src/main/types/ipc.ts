@@ -6,8 +6,7 @@
  */
 
 /**
- * Result of a connection test to a media server.
- * Used by all provider types (Plex, Jellyfin, Emby, Kodi).
+ * Result of a connection test to a Plex media server.
  */
 export interface ConnectionTestResult {
   success: boolean
