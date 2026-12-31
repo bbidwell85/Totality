@@ -231,7 +231,27 @@ src/
 ## Current state
 
 - **Version:** 0.4.6 (pre-release)
-- **Branch:** `release/plex-only` — Plex-only release (removed Jellyfin, Emby, Kodi, MediaMonkey, LocalFolder providers + FFprobe)
-- **Lines removed in refactor:** ~25,000
+- **Branch:** `release/plex-only` — Plex-only release
+- **Codebase:** ~180 files, ~68,000 lines of TypeScript/TSX
+- **Tests:** 896 passing, 36 test files, zero failures
+- **TypeScript:** Zero errors, zero lint errors
+- **Providers removed:** Jellyfin, Emby, Kodi, KodiLocal, KodiMySQL, LocalFolder, MediaMonkey (~20,000 lines)
+- **Features removed:** FFprobe/FFmpeg (~3,400 lines), MoodSync/tag sync, NFS mappings
 - **Dependencies removed:** sql.js, mysql2, chokidar, adm-zip
-- **Recent audit fixes:** IPC validation, data integrity (wishlist orphans, stale completions), security (proxy whitelist), performance (batch mode, poll guards)
+- **Recent fixes:**
+  - IPC validation (Zod on all Plex auth handlers)
+  - Data integrity (wishlist orphan cleanup on media deletion, stale completion revert)
+  - Security (image proxy X-Plex-Token whitelist bypass closed)
+  - Performance (batch mode for missing items, per-source poll guard)
+  - Wishlist season completion (no longer marks unowned seasons as complete)
+  - Upgrade auto-completion (requires actual file change, not formula recalculation)
+  - Incremental scan (uses Plex timestamps, not processing time)
+  - Media issue notifications (only new issues per scan, not all historical)
+  - Motion polish (slide panels, modal zoom, Sankey link animation)
+
+## Supporting documentation
+
+- `docs/DATA_FLOW_AUDIT.md` — data architecture and resolved redundancies
+- `docs/ARCHITECTURE_DISCUSSION.md` — architectural improvement areas for expert review
+- `sandbox/data-flow-sankey.html` — interactive data flow visualization
+- `sandbox/sankey-poc.html` — marketing Sankey chart POC

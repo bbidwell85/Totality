@@ -65,32 +65,17 @@ Loads data on mount and re-loads when `wishlist:changed` event fires. All CRUD o
 - `MediaBrowser.tsx` — reads `count` for badge
 - `TopBar.tsx` — reads `count` for badge
 
-### Known redundancy: Dashboard
+### Resolved: Dashboard wishlist bypass
 
-**File:** `src/renderer/src/components/dashboard/Dashboard.tsx`
+Dashboard's direct `wishlistGetCountsByReason()` call was removed (the Library card that consumed it was deleted). No more redundant wishlist IPC.
 
-Dashboard calls `window.electronAPI.wishlistGetCountsByReason()` directly in `loadDashboardData()` (Tier 3 calls) and stores the result in its own `wishlistCounts` state. This duplicates data already available from `useWishlist().counts`.
+### Resolved: PipelineCard shared data
 
-### Known redundancy: PipelineCard
+Pipeline data is now loaded once via `usePipelineData()` hook in Dashboard and passed to both PipelineCard instances as a `model` prop. The three direct `wishlistGetAll()` calls remain in the hook but execute only once per refresh cycle (not per card).
 
-**File:** `src/renderer/src/components/dashboard/pipeline/PipelineCard.tsx`
+### Resolved: Dead code
 
-PipelineCard makes **three** direct IPC calls on every load:
-```
-wishlistGetAll({ reason: 'upgrade', status: 'active' })
-wishlistGetAll({ reason: 'missing', status: 'active' })
-wishlistGetAll({ reason: 'missing', status: 'completed' })
-```
-
-These bypass WishlistContext entirely. The same data is available from `useWishlist().items` with client-side filtering.
-
-**Impact:** 4 redundant IPC round-trips per dashboard load cycle.
-
-### Dead code
-
-**File:** `src/renderer/src/components/dashboard/UpgradeSankey.tsx`
-
-This is the original 870-line monolith that was replaced by the `pipeline/` module folder. Dashboard now imports from `./pipeline` (which exports `PipelineCard` as `UpgradeSankey`). The old file is never imported anywhere and should be deleted.
+`UpgradeSankey.tsx` was deleted. All pipeline code lives in `pipeline/` folder.
 
 ---
 
@@ -210,25 +195,22 @@ Current approach: fetch ALL items from Plex basic list, compare each item's Plex
 
 ---
 
-## 4. Known issues for review
+## 4. Status of previously identified issues
 
-### Data duplication
+### Resolved
 
-1. **Dashboard `wishlistCounts`** — loads `wishlistGetCountsByReason()` independently; should use `useWishlist().counts`
-2. **PipelineCard × 2** — both card instances load all 11 data sources; the data could be loaded once and shared
-3. **PipelineCard wishlist calls** — 3 direct `wishlistGetAll()` calls bypass WishlistContext
-4. **MediaDetails audio score** — live-calculates from tracks because DB `audio_tier_score` can be stale. This is a workaround, not a fix for the root cause (scores not re-computed when formula changes)
+1. ~~Dashboard `wishlistCounts`~~ — removed (Library card deleted, no consumer)
+2. ~~PipelineCard × 2~~ — `usePipelineData()` hook loads once, shared model passed to cards
+3. ~~PipelineCard wishlist calls~~ — still direct IPC but executed once per refresh cycle via shared hook
+4. ~~Dead code (UpgradeSankey.tsx)~~ — deleted
+5. ~~Audio score drift~~ — shared formula in `src/shared/audioScoring.ts`, used by both QualityAnalyzer and MediaDetails
 
-### Dead code
+### Remaining considerations
 
-- `src/renderer/src/components/dashboard/UpgradeSankey.tsx` — 870 lines, never imported, replaced by `pipeline/` folder
-
-### Potential improvements
-
-- **Single PipelineCard data load**: Instead of two card instances each loading all data, load once at the Dashboard level and pass the model down as a prop
-- **WishlistContext for all wishlist reads**: Dashboard and PipelineCard should read from context instead of making direct IPC calls
-- **Quality score freshness**: When scoring formula changes, scores become stale until the next scan. A re-scoring mechanism that doesn't trigger false upgrade detection would eliminate the need for the `scoring_baseline_v1` migration pattern
-- **Incremental scan efficiency**: The current approach fetches the full item list from Plex on every poll. A lighter approach would fetch only the library's `updatedAt` timestamp (one API call) and compare against the last scan time before fetching items
+- **MediaDetails audio score** — live-calculates from tracks because DB `audio_tier_score` can be stale after formula changes. The shared formula prevents drift, but stored scores may not match until next scan.
+- **Quality score freshness** — `scoring_baseline_v1` migration resets upgrade tracking on formula change. Scores themselves update on next scan.
+- **IPC call volume** — Dashboard still makes ~25 individual IPC calls. Pipeline hook makes 11. Could be batched into aggregated endpoints for fewer round-trips.
+- **Wishlist direct IPC in pipeline** — 3 `wishlistGetAll()` calls in `usePipelineData()` could read from WishlistContext instead, but the pipeline needs filtered views (by reason+status) that the context doesn't currently provide.
 
 ---
 
@@ -267,6 +249,13 @@ Current approach: fetch ALL items from Plex basic list, compare each item's Plex
 | `src/renderer/src/components/dashboard/pipeline/PipelineSummary.tsx` | Compact summary |
 | `src/renderer/src/components/wishlist/AddToWishlistButton.tsx` | Wishlist toggle (uses context) |
 | `src/renderer/src/components/wishlist/WishlistPanel.tsx` | Full wishlist view |
+| `src/renderer/src/components/dashboard/pipeline/usePipelineData.ts` | Shared data loading hook |
 | `src/renderer/src/components/library/MediaDetails.tsx` | Media detail modal |
 | `src/renderer/src/components/library/MediaBrowser.tsx` | Library browser |
-| `src/renderer/src/components/dashboard/UpgradeSankey.tsx` | **Dead code** — delete |
+
+### Shared
+| File | Role |
+|------|------|
+| `src/shared/audioScoring.ts` | Audio tier scoring (shared between main + renderer) |
+| `src/shared/settingKeys.ts` | Setting key constants |
+| `src/shared/ipcChannelMap.ts` | IPC channel registry |
