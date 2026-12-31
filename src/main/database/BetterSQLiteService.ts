@@ -358,103 +358,41 @@ export class BetterSQLiteService {
       }
     }
 
-    // Migration: Add 'kodi-mysql' to source_type CHECK constraints for existing databases
-    // Uses PRAGMA writable_schema to modify CHECK constraints in-place (SQLite limitation)
+    // Migration: Narrow source_type CHECK constraints to plex-only for existing databases.
+    // Old databases may have wider CHECK constraints from previous multi-provider versions.
+    // Also cleans up any non-plex source data that may remain.
     try {
       const schemaRow = this.db.prepare(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='media_sources'"
       ).get() as { sql: string } | undefined
-      if (schemaRow?.sql && !schemaRow.sql.includes('kodi-mysql')) {
-        const tableNames = ['media_sources', 'media_items', 'music_artists', 'music_albums', 'music_tracks']
+      // If the schema has non-plex values in the CHECK, narrow it
+      if (schemaRow?.sql && (schemaRow.sql.includes('jellyfin') || schemaRow.sql.includes('mediamonkey'))) {
+        console.log('[BetterSQLite] Narrowing source_type CHECK constraints to plex-only...')
+        // Remove non-plex source data first
+        for (const table of ['media_items', 'music_artists', 'music_albums', 'music_tracks']) {
+          this.db.exec(`DELETE FROM ${table} WHERE source_type != 'plex'`)
+        }
+        this.db.exec("DELETE FROM media_sources WHERE source_type != 'plex'")
+        // Update CHECK constraints via writable_schema
         this.db.exec('PRAGMA writable_schema = ON')
         try {
-          for (const table of tableNames) {
-            // Handle migration 001 format (missing 'local')
+          const tables = ['media_sources', 'media_items', 'music_artists', 'music_albums', 'music_tracks', 'series_completeness', 'movie_collections']
+          for (const table of tables) {
             this.db.prepare(
-              `UPDATE sqlite_master SET sql = replace(sql, '''kodi-local''))', '''kodi-local'', ''kodi-mysql'', ''local''))') WHERE type = 'table' AND name = ?`
-            ).run(table)
-            // Handle schema.ts format (has 'local')
-            this.db.prepare(
-              `UPDATE sqlite_master SET sql = replace(sql, '''kodi-local'', ''local''))', '''kodi-local'', ''kodi-mysql'', ''local''))') WHERE type = 'table' AND name = ?`
+              `UPDATE sqlite_master SET sql = REPLACE(sql,
+                substr(sql, instr(sql, 'CHECK(source_type IN')),
+                       instr(substr(sql, instr(sql, 'CHECK(source_type IN')), '))')  + 1),
+                'CHECK(source_type IN (''plex''))')
+              WHERE type = 'table' AND name = ? AND sql LIKE '%CHECK(source_type IN%'`
             ).run(table)
           }
         } finally {
           this.db.exec('PRAGMA writable_schema = OFF')
         }
-        // Verify database integrity after schema modification
-        const integrityResult = this.db.pragma('integrity_check') as Array<{ integrity_check: string }>
-        const isOk = integrityResult.length === 1 && integrityResult[0].integrity_check === 'ok'
-        if (!isOk) {
-          console.error('[BetterSQLite] Integrity check failed after CHECK migration:', integrityResult)
-        } else {
-          console.log('[BetterSQLite] Migration: Added kodi-mysql to source_type CHECK constraints')
-        }
+        console.log('[BetterSQLite] Migration: Narrowed CHECK constraints to plex-only')
       }
     } catch (error: unknown) {
-      console.log('[BetterSQLite] kodi-mysql CHECK migration note:', getErrorMessage(error))
-    }
-
-    // Migration: Add 'mediamonkey' to source_type CHECK constraints for existing databases.
-    // Uses table recreation — PRAGMA writable_schema doesn't work with better-sqlite3's schema cache.
-    // Test with an actual INSERT to detect if the compiled constraint accepts 'mediamonkey'.
-    try {
-      let needsMigration = false
-      try {
-        this.db.exec("INSERT INTO music_tracks (source_id, source_type, provider_id, artist_name, title, audio_codec) VALUES ('__test__', 'mediamonkey', '__test__', 'test', 'test', 'test')")
-        this.db.exec("DELETE FROM music_tracks WHERE source_id = '__test__'")
-      } catch {
-        needsMigration = true
-      }
-      if (needsMigration) {
-        console.log('[BetterSQLite] Recreating tables to add mediamonkey to CHECK constraints...')
-        this.db.pragma('foreign_keys = OFF')
-        this.db.exec('BEGIN TRANSACTION')
-        try {
-          const tablesToMigrate = ['media_sources', 'media_items', 'music_artists', 'music_albums', 'music_tracks',
-            'series_completeness', 'movie_collections']
-          for (const table of tablesToMigrate) {
-            const row = this.db.prepare(
-              "SELECT sql FROM sqlite_master WHERE type='table' AND name=?"
-            ).get(table) as { sql: string } | undefined
-            if (!row?.sql || row.sql.includes('mediamonkey')) continue
-            // Build new CREATE TABLE SQL with 'mediamonkey' added to the CHECK constraint
-            const newSql = row.sql.replace(
-              /CHECK\s*\(\s*source_type\s+IN\s*\([^)]+\)\s*\)/i,
-              "CHECK(source_type IN ('plex','jellyfin','emby','kodi','kodi-local','kodi-mysql','local','mediamonkey'))"
-            )
-            if (newSql === row.sql) continue // No change needed
-            // Replace "CREATE TABLE tablename" with "CREATE TABLE tablename_new"
-            const createNewSql = newSql.replace(
-              new RegExp(`CREATE\\s+TABLE\\s+(IF\\s+NOT\\s+EXISTS\\s+)?${table}`, 'i'),
-              `CREATE TABLE ${table}_new`
-            )
-            this.db.exec(createNewSql)
-            // Copy data
-            const cols = this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
-            const newCols = this.db.prepare(`PRAGMA table_info(${table}_new)`).all() as Array<{ name: string }>
-            const newColSet = new Set(newCols.map(c => c.name))
-            const commonCols = cols.filter(c => newColSet.has(c.name)).map(c => c.name).join(', ')
-            this.db.exec(`INSERT INTO ${table}_new (${commonCols}) SELECT ${commonCols} FROM ${table}`)
-            this.db.exec(`DROP TABLE ${table}`)
-            this.db.exec(`ALTER TABLE ${table}_new RENAME TO ${table}`)
-            console.log(`[BetterSQLite] Recreated ${table} with mediamonkey CHECK constraint`)
-          }
-          // Recreate indexes that were dropped with the tables
-          this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_media_sources_source_id ON media_sources(source_id)')
-          this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_music_tracks_source_provider ON music_tracks(source_id, provider_id)')
-          this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_music_artists_source_provider ON music_artists(source_id, provider_id)')
-          this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_music_albums_source_provider ON music_albums(source_id, provider_id)')
-          this.db.exec('COMMIT')
-          console.log('[BetterSQLite] Migration: All tables updated with mediamonkey CHECK constraint')
-        } catch (e) {
-          this.db.exec('ROLLBACK')
-          throw e
-        } finally {
-          this.db.pragma('foreign_keys = ON')
-        }
-      }
-    } catch (error: unknown) {
-      console.log('[BetterSQLite] mediamonkey CHECK migration error:', getErrorMessage(error))
+      console.log('[BetterSQLite] plex-only CHECK migration note:', getErrorMessage(error))
     }
 
     // Migration: Expand person_type CHECK to include writer, composer, cinematographer, editor

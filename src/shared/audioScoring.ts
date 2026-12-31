@@ -13,7 +13,7 @@ export interface AudioThresholds {
   high: number
 }
 
-const LOSSLESS_CODECS = ['flac', 'alac', 'pcm', 'truehd', 'dts-hd ma', 'dts-hd', 'mlp']
+const LOSSLESS_CODECS = ['flac', 'alac', 'pcm', 'truehd', 'dts-hd ma', 'dts-hd', 'dtshd', 'mlp']
 
 export function isLosslessAudioCodec(codec: string): boolean {
   const c = codec.toLowerCase()

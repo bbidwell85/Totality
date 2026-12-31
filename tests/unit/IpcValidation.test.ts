@@ -21,10 +21,6 @@ import {
   AddSourceSchema,
   UpdateSourceSchema,
   PlexAuthSchema,
-  JellyfinApiKeyAuthSchema,
-  JellyfinCredentialsAuthSchema,
-  LocalFolderConfigSchema,
-  LocalFolderWithLibrariesSchema,
   WishlistFiltersSchema,
   StoreRegionSchema,
   TVShowFiltersSchema,
@@ -136,7 +132,7 @@ describe('IPC Validation Schemas', () => {
 
   describe('ProviderTypeSchema', () => {
     it('accepts all valid provider types', () => {
-      for (const type of ['plex', 'jellyfin', 'emby', 'kodi', 'kodi-local', 'kodi-mysql', 'local']) {
+      for (const type of ['plex']) {
         expect(validateInput(ProviderTypeSchema, type, 'test')).toBe(type)
       }
     })
@@ -261,120 +257,6 @@ describe('IPC Validation Schemas', () => {
       expect(() => validateInput(PlexAuthSchema, {
         token: '',
         displayName: 'Test',
-      }, 'test')).toThrow()
-    })
-  })
-
-  describe('JellyfinApiKeyAuthSchema', () => {
-    it('accepts valid Jellyfin auth', () => {
-      const result = validateInput(JellyfinApiKeyAuthSchema, {
-        serverUrl: 'http://192.168.1.100:8096',
-        apiKey: 'my-api-key',
-        displayName: 'Jellyfin',
-      }, 'test')
-      expect(result.serverUrl).toBe('http://192.168.1.100:8096')
-    })
-
-    it('rejects invalid server URL', () => {
-      expect(() => validateInput(JellyfinApiKeyAuthSchema, {
-        serverUrl: 'not-a-url',
-        apiKey: 'key',
-        displayName: 'Test',
-      }, 'test')).toThrow()
-    })
-
-    it('rejects empty API key', () => {
-      expect(() => validateInput(JellyfinApiKeyAuthSchema, {
-        serverUrl: 'http://localhost:8096',
-        apiKey: '',
-        displayName: 'Test',
-      }, 'test')).toThrow()
-    })
-  })
-
-  describe('JellyfinCredentialsAuthSchema', () => {
-    it('accepts valid credentials', () => {
-      const result = validateInput(JellyfinCredentialsAuthSchema, {
-        serverUrl: 'http://localhost:8096',
-        username: 'admin',
-        password: 'pass',
-        displayName: 'Jellyfin',
-      }, 'test')
-      expect(result.username).toBe('admin')
-      expect(result.isEmby).toBe(false)
-    })
-  })
-
-  // ==========================================================================
-  // LOCAL FOLDER SCHEMAS
-  // ==========================================================================
-
-  describe('LocalFolderConfigSchema', () => {
-    it('accepts valid config', () => {
-      const result = validateInput(LocalFolderConfigSchema, {
-        folderPath: '/media/movies',
-        displayName: 'Movies',
-        mediaType: 'movies',
-      }, 'test')
-      expect(result.folderPath).toBe('/media/movies')
-    })
-
-    it('rejects paths with null bytes', () => {
-      expect(() => validateInput(LocalFolderConfigSchema, {
-        folderPath: '/media/\0/evil',
-        displayName: 'Test',
-        mediaType: 'movies',
-      }, 'test')).toThrow('null bytes')
-    })
-
-    it('rejects invalid media types', () => {
-      expect(() => validateInput(LocalFolderConfigSchema, {
-        folderPath: '/media',
-        displayName: 'Test',
-        mediaType: 'invalid',
-      }, 'test')).toThrow()
-    })
-  })
-
-  describe('LocalFolderWithLibrariesSchema', () => {
-    it('accepts valid config with libraries', () => {
-      const result = validateInput(LocalFolderWithLibrariesSchema, {
-        folderPath: '/media',
-        displayName: 'Media',
-        libraries: [{
-          name: 'Movies',
-          path: '/media/movies',
-          mediaType: 'movies',
-          enabled: true,
-        }],
-      }, 'test')
-      expect(result.libraries).toHaveLength(1)
-    })
-
-    it('rejects libraries with null byte paths', () => {
-      expect(() => validateInput(LocalFolderWithLibrariesSchema, {
-        folderPath: '/media',
-        displayName: 'Test',
-        libraries: [{
-          name: 'Evil',
-          path: '/media/\0/evil',
-          mediaType: 'movies',
-          enabled: true,
-        }],
-      }, 'test')).toThrow('null bytes')
-    })
-
-    it('rejects too many libraries', () => {
-      const libraries = Array(51).fill({
-        name: 'Lib',
-        path: '/media/lib',
-        mediaType: 'movies',
-        enabled: true,
-      })
-      expect(() => validateInput(LocalFolderWithLibrariesSchema, {
-        folderPath: '/media',
-        displayName: 'Test',
-        libraries,
       }, 'test')).toThrow()
     })
   })

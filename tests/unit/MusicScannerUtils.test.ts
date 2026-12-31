@@ -10,8 +10,6 @@ import {
   isLosslessCodec,
   isHiRes,
   extractMusicBrainzId,
-  guessCodecFromExtension,
-  parseKodiMoodString,
   calculateAlbumStats,
   LOSSLESS_CODECS,
 } from '../../src/main/providers/base/MusicScannerUtils'
@@ -105,56 +103,6 @@ describe('MusicScannerUtils', () => {
       expect(extractMusicBrainzId({ key: 'not-a-uuid' }, 'key')).toBeUndefined()
       expect(extractMusicBrainzId(undefined, 'key')).toBeUndefined()
       expect(extractMusicBrainzId({}, 'missing')).toBeUndefined()
-    })
-  })
-
-  describe('guessCodecFromExtension', () => {
-    it('maps common extensions', () => {
-      expect(guessCodecFromExtension('/music/song.flac')).toBe('flac')
-      expect(guessCodecFromExtension('/music/song.mp3')).toBe('mp3')
-      expect(guessCodecFromExtension('/music/song.m4a')).toBe('aac')
-      expect(guessCodecFromExtension('/music/song.ogg')).toBe('vorbis')
-      expect(guessCodecFromExtension('/music/song.opus')).toBe('opus')
-      expect(guessCodecFromExtension('/music/song.wav')).toBe('pcm')
-    })
-
-    it('handles case insensitivity', () => {
-      expect(guessCodecFromExtension('/music/song.FLAC')).toBe('flac')
-      expect(guessCodecFromExtension('/music/song.MP3')).toBe('mp3')
-    })
-
-    it('returns unknown for unrecognized extensions', () => {
-      expect(guessCodecFromExtension('/music/song.xyz')).toBe('unknown')
-      expect(guessCodecFromExtension('/music/song')).toBe('unknown')
-    })
-
-    it('maps hi-res formats', () => {
-      expect(guessCodecFromExtension('/music/song.dsf')).toBe('dsd')
-      expect(guessCodecFromExtension('/music/song.dff')).toBe('dsd')
-      expect(guessCodecFromExtension('/music/song.aiff')).toBe('aiff')
-    })
-  })
-
-  describe('parseKodiMoodString', () => {
-    it('parses slash-separated moods', () => {
-      expect(parseKodiMoodString('Happy / Energetic / Upbeat')).toBe(
-        JSON.stringify(['Happy', 'Energetic', 'Upbeat'])
-      )
-    })
-
-    it('handles single mood', () => {
-      expect(parseKodiMoodString('Melancholy')).toBe(JSON.stringify(['Melancholy']))
-    })
-
-    it('returns undefined for empty/null', () => {
-      expect(parseKodiMoodString(null)).toBeUndefined()
-      expect(parseKodiMoodString(undefined)).toBeUndefined()
-      expect(parseKodiMoodString('')).toBeUndefined()
-    })
-
-    it('trims whitespace', () => {
-      const result = JSON.parse(parseKodiMoodString('  Happy  /  Sad  ')!)
-      expect(result).toEqual(['Happy', 'Sad'])
     })
   })
 

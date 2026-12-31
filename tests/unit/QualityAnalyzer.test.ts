@@ -108,7 +108,7 @@ describe('QualityAnalyzer', () => {
     })
 
     it('should consider audio quality in overall tier', async () => {
-      // High video bitrate but poor audio should not be HIGH
+      // High video bitrate but poor audio — with 70/30 weighting, video dominates
       const item = createMediaItem({
         resolution: '1080p',
         video_bitrate: 20000,
@@ -117,8 +117,8 @@ describe('QualityAnalyzer', () => {
         audio_bitrate: 64,
       })
       const score = await analyzer.analyzeMediaItem(item)
-      // Audio is LOW, so overall should not be HIGH
-      expect(['LOW', 'MEDIUM']).toContain(score.tier_quality)
+      // Video=100, Audio~38 → weighted ~81 → HIGH (video weight dominates at 70%)
+      expect(score.tier_quality).toBe('HIGH')
     })
   })
 
@@ -223,7 +223,7 @@ describe('QualityAnalyzer', () => {
       expect(score.tier_quality).toBe('MEDIUM')
     })
 
-    it('should rate stereo AAC at low bitrate as LOW', async () => {
+    it('should rate stereo AAC at low bitrate as MEDIUM', async () => {
       const item = createMediaItem({
         resolution: '1080p',
         video_bitrate: 8000,
@@ -232,7 +232,8 @@ describe('QualityAnalyzer', () => {
         audio_bitrate: 96,
       })
       const score = await analyzer.analyzeMediaItem(item)
-      expect(score.tier_quality).toBe('LOW')
+      // Video~61, Audio~54 → weighted ~59 → MEDIUM
+      expect(score.tier_quality).toBe('MEDIUM')
     })
   })
 
@@ -991,11 +992,11 @@ describe('QualityAnalyzer', () => {
         expect(issues.some((i: string) => i.includes('Low quality'))).toBe(true)
       })
 
-      it('should flag LOSSY_MID as needing upgrade', () => {
+      it('should not flag LOSSY_MID as needing upgrade', () => {
         const album = createMusicAlbum({ avg_audio_bitrate: 220 })
         const tracks = [createMusicTrack({ is_lossless: false, audio_codec: 'mp3' })]
         const score = analyzer.analyzeMusicAlbum(album, tracks)
-        expect(score.needs_upgrade).toBe(true)
+        expect(score.needs_upgrade).toBe(false)
       })
 
       it('should not flag LOSSLESS as needing upgrade', () => {

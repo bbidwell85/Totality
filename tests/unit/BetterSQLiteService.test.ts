@@ -176,7 +176,7 @@ describe('Media Items', () => {
     db.prepare(`
       INSERT INTO media_sources (source_id, source_type, display_name, connection_config)
       VALUES (?, ?, ?, ?)
-    `).run('src2', 'jellyfin', 'Jellyfin', '{}')
+    `).run('src2', 'plex', 'Plex 2', '{}')
 
     insertMediaItem('p1', 'Plex Movie', 'movie', { source_id: 'src1' })
     insertMediaItem('p2', 'Jellyfin Movie', 'movie', { source_id: 'src2' })
@@ -445,17 +445,14 @@ describe('Schema Constraints', () => {
     }).toThrow()
   })
 
-  it('media_sources allows all valid provider types', () => {
-    const types = ['plex', 'jellyfin', 'emby', 'kodi', 'kodi-local', 'kodi-mysql', 'local', 'mediamonkey']
-    for (const type of types) {
-      db.prepare(`
-        INSERT INTO media_sources (source_id, source_type, display_name, connection_config)
-        VALUES (?, ?, ?, ?)
-      `).run(`src_${type}`, type, `Test ${type}`, '{}')
-    }
+  it('media_sources allows plex provider type', () => {
+    db.prepare(`
+      INSERT INTO media_sources (source_id, source_type, display_name, connection_config)
+      VALUES (?, ?, ?, ?)
+    `).run('src_plex', 'plex', 'Test Plex', '{}')
 
     const sources = db.prepare('SELECT * FROM media_sources').all()
-    expect(sources.length).toBe(types.length)
+    expect(sources.length).toBe(1)
   })
 
   it('settings key is UNIQUE', () => {
