@@ -239,32 +239,6 @@ function CreditsTab() {
         </div>
       </section>
 
-      {/* Media Analysis */}
-      <section>
-        <h3 className="text-label font-semibold text-muted-foreground mb-3">
-          Media analysis
-        </h3>
-        <div className="text-caption text-muted-foreground leading-relaxed">
-          <p className="font-medium text-foreground mb-1">FFmpeg / FFprobe</p>
-          <p>
-            Media file analysis powered by{' '}
-            <ExtLink href="https://ffmpeg.org">
-              FFmpeg
-            </ExtLink>
-            , a complete, cross-platform solution for recording, converting, and streaming audio and video.
-            FFmpeg is free software licensed under the{' '}
-            <ExtLink href="https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html">
-              LGPL v2.1
-            </ExtLink>
-            {' '}or later, with some optional components under{' '}
-            <ExtLink href="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html">
-              GPL
-            </ExtLink>
-            . FFmpeg is a trademark of Fabrice Bellard. Totality does not bundle FFmpeg; it uses separately installed copies.
-          </p>
-        </div>
-      </section>
-
       {/* Open Source Technologies */}
       <section>
         <h3 className="text-label font-semibold text-muted-foreground mb-3">

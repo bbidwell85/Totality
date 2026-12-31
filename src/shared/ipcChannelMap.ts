@@ -44,17 +44,6 @@ export const RPC_CHANNEL_MAP: Record<string, string> = {
   plexSelectServerForSource: 'plex:selectServer',
   plexGetServersForSource: 'plex:getServers',
 
-  // FFprobe
-  ffprobeIsAvailable: 'ffprobe:isAvailable',
-  ffprobeGetVersion: 'ffprobe:getVersion',
-  ffprobeAnalyzeFile: 'ffprobe:analyzeFile',
-  ffprobeCanInstall: 'ffprobe:canInstall',
-  ffprobeInstall: 'ffprobe:install',
-  ffprobeUninstall: 'ffprobe:uninstall',
-  ffprobeIsBundled: 'ffprobe:isBundled',
-  ffmpegIsAvailable: 'ffmpeg:isAvailable',
-  ffprobeCheckForUpdate: 'ffprobe:checkForUpdate',
-
   // Quality
   qualityAnalyzeAll: 'quality:analyzeAll',
   qualityGetDistribution: 'quality:getDistribution',
@@ -274,7 +263,6 @@ export const EVENT_CHANNEL_MAP: Record<string, string> = {
   onLibraryUpdated: 'library:updated',
   onAutoRefreshStarted: 'scan:autoRefreshStarted',
   onAutoRefreshComplete: 'scan:autoRefreshComplete',
-  onFFprobeInstallProgress: 'ffprobe:installProgress',
   onQualityAnalysisProgress: 'quality:analysisProgress',
   onSettingsChanged: 'settings:changed',
   onSeriesProgress: 'series:progress',

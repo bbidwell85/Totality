@@ -5,7 +5,7 @@
  */
 
 import { useState, useEffect, useRef } from 'react'
-import { Film, Tv, Music, Folder } from 'lucide-react'
+import { Film, Tv, Music, Folder, Server, Check, Loader2 } from 'lucide-react'
 import { useSources } from '../../contexts/SourceContext'
 import { Button } from '../ui/Button'
 import type { ServerInstanceResponse, MediaLibraryResponse } from '../../../../preload/index'
@@ -39,7 +39,6 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
 
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null)
 
-  // Cleanup polling on unmount
   useEffect(() => {
     return () => {
       if (pollIntervalRef.current) {
@@ -48,7 +47,6 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
     }
   }, [])
 
-  // Start auth flow
   const handleStartAuth = async () => {
     setError(null)
     setStep('authenticating')
@@ -56,22 +54,16 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
     try {
       const { pinId, authUrl: url } = await plexStartAuth()
       setAuthUrl(url)
-
-      // Open auth URL in default browser (for password managers / existing sessions)
       window.electronAPI.openExternal(url)
 
-      // Start polling for auth completion
       pollIntervalRef.current = setInterval(async () => {
         try {
           const token = await plexCheckAuth(pinId)
           if (token) {
-            // Stop polling
             if (pollIntervalRef.current) {
               clearInterval(pollIntervalRef.current)
               pollIntervalRef.current = null
             }
-
-            // Authenticate and get servers (display name will be set to actual server name when selected)
             const result = await plexAuthenticateAndDiscover(token, 'Plex Server')
             setServers(result.servers)
             setSourceId(result.source.source_id)
@@ -88,7 +80,6 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
     }
   }
 
-  // Cancel polling
   const handleCancelAuth = () => {
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current)
@@ -97,7 +88,6 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
     setStep('start')
   }
 
-  // Select server
   const handleSelectServer = async (serverId: string) => {
     if (!sourceId) return
 
@@ -109,7 +99,6 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
       if (result.success) {
         const libs = result.libraries || []
         setLibraries(libs)
-        // Select all libraries by default
         setSelectedLibraries(new Set(libs.map(lib => lib.id)))
         setStep('libraries')
       } else {
@@ -125,7 +114,6 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
     }
   }
 
-  // Toggle library selection
   const handleToggleLibrary = (libraryId: string) => {
     setSelectedLibraries(prev => {
       const next = new Set(prev)
@@ -138,7 +126,6 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
     })
   }
 
-  // Select/deselect all libraries
   const handleSelectAll = () => {
     setSelectedLibraries(new Set(libraries.map(lib => lib.id)))
   }
@@ -147,11 +134,9 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
     setSelectedLibraries(new Set())
   }
 
-  // Complete setup
   const handleComplete = async () => {
     if (!sourceId) return
 
-    // Save library selection
     try {
       await window.electronAPI.sourcesSetLibrariesEnabled(
         sourceId,
@@ -166,13 +151,10 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
       console.error('Failed to save library selection:', err)
     }
 
-    // Refresh sources list now that setup is complete
     await refreshSources()
 
-    // Get the server name for task labels
     const serverName = servers.find(s => s.id === selectedServerId)?.name || 'Plex'
 
-    // Queue library scans for all selected libraries
     for (const lib of libraries.filter(l => selectedLibraries.has(l.id))) {
       try {
         const taskType = lib.type === 'music' ? 'music-scan' : 'library-scan'
@@ -191,20 +173,38 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
     onSuccess()
   }
 
+  const libIcon = (type: string) => {
+    switch (type) {
+      case 'movie': return <Film className="w-4 h-4" />
+      case 'show': return <Tv className="w-4 h-4" />
+      case 'music': return <Music className="w-4 h-4" />
+      default: return <Folder className="w-4 h-4" />
+    }
+  }
+
   return (
     <div className="space-y-4">
       {/* Step: Start */}
       {step === 'start' && (
         <>
-          <div className="bg-muted/50 rounded-lg p-4 text-label">
-            <p className="font-medium mb-2">How it works:</p>
-            <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
-              <li>Click "Sign in with Plex" below</li>
-              <li>A browser window will open to plex.tv</li>
-              <li>Sign in with your Plex account</li>
-              <li>Return here to select your server</li>
-            </ol>
-          </div>
+          <ol className="space-y-2 text-label text-muted-foreground">
+            <li className="flex gap-3">
+              <span className="text-foreground font-medium shrink-0">1.</span>
+              Click "Sign in" below
+            </li>
+            <li className="flex gap-3">
+              <span className="text-foreground font-medium shrink-0">2.</span>
+              A browser window will open to plex.tv
+            </li>
+            <li className="flex gap-3">
+              <span className="text-foreground font-medium shrink-0">3.</span>
+              Sign in with your Plex account
+            </li>
+            <li className="flex gap-3">
+              <span className="text-foreground font-medium shrink-0">4.</span>
+              Return here to select your server
+            </li>
+          </ol>
 
           {error && (
             <div className="p-3 rounded-lg bg-destructive/10 text-destructive text-label">
@@ -212,20 +212,13 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
             </div>
           )}
 
-          <div className="flex gap-2">
-            <Button
-              onClick={onBack}
-              variant="secondary"
-              className="flex-1"
-            >
+          <div className="flex gap-3 pt-2">
+            <Button onClick={onBack} variant="secondary" className="flex-1">
               Back
             </Button>
-            <button
-              onClick={handleStartAuth}
-              className="flex-1 px-4 py-2 rounded-lg bg-[#e5a00d] text-white hover:bg-[#cc8f0c]"
-            >
-              Sign in with Plex
-            </button>
+            <Button onClick={handleStartAuth} variant="primary" className="flex-1">
+              Sign in
+            </Button>
           </div>
         </>
       )}
@@ -234,31 +227,25 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
       {step === 'authenticating' && (
         <>
           <div className="text-center py-8">
-            <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-[#e5a00d] border-t-transparent mb-4" />
-            <p className="font-medium">Waiting for Plex sign in...</p>
-            <p className="text-label text-muted-foreground mt-1">
+            <Loader2 className="w-8 h-8 text-muted-foreground animate-spin mx-auto mb-4" />
+            <p className="text-label font-medium">Waiting for Plex sign in...</p>
+            <p className="text-caption text-muted-foreground mt-1">
               Complete the sign-in process in your browser
             </p>
           </div>
 
           {authUrl && (
             <div className="text-center">
-              <a
-                href={authUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-label text-muted-foreground hover:text-foreground hover:underline"
+              <button
+                onClick={() => window.electronAPI.openExternal(authUrl)}
+                className="text-caption text-muted-foreground hover:text-foreground hover:underline transition-colors"
               >
                 Click here if the browser didn't open
-              </a>
+              </button>
             </div>
           )}
 
-          <Button
-            onClick={handleCancelAuth}
-            variant="secondary"
-            className="w-full"
-          >
+          <Button onClick={handleCancelAuth} variant="secondary" className="w-full">
             Cancel
           </Button>
         </>
@@ -275,7 +262,7 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
             const ownedServers = servers.filter(s => s.isOwned)
 
             return ownedServers.length === 0 ? (
-              <div className="p-4 text-center text-muted-foreground">
+              <div className="py-6 text-center text-muted-foreground text-label">
                 No owned servers found on your Plex account
               </div>
             ) : (
@@ -284,22 +271,18 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
                   <button
                     key={server.id}
                     onClick={() => handleSelectServer(server.id)}
-                    className={`w-full flex items-center gap-3 p-3 rounded-lg border transition-colors text-left ${
+                    className={`w-full flex items-center gap-3 p-3 rounded-lg transition-colors text-left ${
                       selectedServerId === server.id
-                        ? 'border-primary bg-primary/10'
-                        : 'border-border hover:bg-muted'
+                        ? 'bg-foreground text-background'
+                        : 'bg-muted hover:bg-muted/80'
                     }`}
                   >
-                    <div className="w-10 h-10 bg-[#e5a00d] rounded-lg flex items-center justify-center text-white">
-                      <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
-                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z" />
-                      </svg>
-                    </div>
-                    <div className="flex-1">
-                      <div className="font-medium">{server.name}</div>
-                      <div className="text-label text-muted-foreground">
+                    <Server className="w-5 h-5 shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-label font-medium truncate">{server.name}</div>
+                      <div className={`text-caption ${selectedServerId === server.id ? 'opacity-60' : 'text-muted-foreground'}`}>
                         {server.address}:{server.port}
-                        {server.isLocal && ' (Local)'}
+                        {server.isLocal && ' · Local'}
                       </div>
                     </div>
                   </button>
@@ -314,11 +297,7 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
             </div>
           )}
 
-          <Button
-            onClick={onBack}
-            variant="secondary"
-            className="w-full"
-          >
+          <Button onClick={onBack} variant="secondary" className="w-full">
             Back
           </Button>
         </>
@@ -327,57 +306,57 @@ export function PlexAuthFlow({ onSuccess, onBack }: PlexAuthFlowProps) {
       {/* Step: Libraries */}
       {step === 'libraries' && (
         <>
-          <div className="text-center py-4">
-            <div className="inline-flex items-center justify-center w-12 h-12 bg-muted text-foreground rounded-full mb-3">
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
+          <div className="flex items-center gap-3 py-2">
+            <div className="w-8 h-8 bg-foreground text-background rounded-full flex items-center justify-center shrink-0">
+              <Check className="w-4 h-4" />
             </div>
-            <p className="font-medium">Connected!</p>
+            <div>
+              <p className="text-label font-medium">Connected</p>
+              <p className="text-caption text-muted-foreground">
+                {servers.find(s => s.id === selectedServerId)?.name}
+              </p>
+            </div>
           </div>
 
           {libraries.length > 0 && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <p className="text-label font-medium">Select libraries to include:</p>
+                <p className="text-label font-medium">Libraries</p>
                 <div className="flex gap-2 text-caption">
                   <Button variant="tertiary" size="sm" onClick={handleSelectAll}>
-                    Select all
+                    All
                   </Button>
-                  <span className="text-muted-foreground">|</span>
                   <Button variant="tertiary" size="sm" onClick={handleDeselectAll}>
-                    Deselect all
+                    None
                   </Button>
                 </div>
               </div>
-              <div className="space-y-2">
-                {libraries.map(lib => (
-                  <label
-                    key={lib.id}
-                    className={`flex items-center gap-3 p-2 rounded-lg cursor-pointer transition-colors ${
-                      selectedLibraries.has(lib.id)
-                        ? 'bg-primary/10 border border-primary/30'
-                        : 'bg-muted/50 border border-transparent hover:bg-muted'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedLibraries.has(lib.id)}
-                      onChange={() => handleToggleLibrary(lib.id)}
-                      className="w-4 h-4 rounded border-muted-foreground text-primary focus:ring-primary focus:ring-offset-0"
-                    />
-                    <span className="text-white">
-                      {lib.type === 'movie' ? <Film className="w-5 h-5" /> : lib.type === 'show' ? <Tv className="w-5 h-5" /> : lib.type === 'music' ? <Music className="w-5 h-5" /> : <Folder className="w-5 h-5" />}
-                    </span>
-                    <span className="text-label">{lib.name}</span>
-                    {lib.itemCount !== undefined && (
-                      <span className="text-caption text-muted-foreground">({lib.itemCount} items)</span>
-                    )}
-                  </label>
-                ))}
+              <div className="space-y-1">
+                {libraries.map(lib => {
+                  const selected = selectedLibraries.has(lib.id)
+                  return (
+                    <button
+                      key={lib.id}
+                      onClick={() => handleToggleLibrary(lib.id)}
+                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-left ${
+                        selected
+                          ? 'bg-foreground text-background'
+                          : 'hover:bg-muted/50'
+                      }`}
+                    >
+                      <span className={selected ? '' : 'text-muted-foreground'}>{libIcon(lib.type)}</span>
+                      <span className="text-label flex-1">{lib.name}</span>
+                      {lib.itemCount !== undefined && (
+                        <span className={`text-caption ${selected ? 'opacity-60' : 'text-muted-foreground'}`}>
+                          {lib.itemCount.toLocaleString()}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
               </div>
               <p className="text-caption text-muted-foreground">
-                Only selected libraries will appear in your media browser. You can change this later by expanding the source card.
+                Only selected libraries will appear in your media browser. You can change this later in the source settings.
               </p>
             </div>
           )}

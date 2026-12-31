@@ -8,7 +8,6 @@ import { ipcMain, dialog, BrowserWindow, shell, app } from 'electron'
 import { getLoggingService } from '../services/LoggingService'
 import type { SourceInfo, DiagnosticInfo } from '../services/LoggingService'
 import { getSourceManager } from '../services/SourceManager'
-import { getMediaFileAnalyzer } from '../services/MediaFileAnalyzer'
 import { getLiveMonitoringService } from '../services/LiveMonitoringService'
 import { getDatabase } from '../database/getDatabase'
 import { getErrorMessage } from './utils'
@@ -63,16 +62,9 @@ async function getSourceInfo(): Promise<SourceInfo[]> {
 
 async function getDiagnosticInfo(): Promise<DiagnosticInfo> {
   try {
-    const analyzer = getMediaFileAnalyzer()
     const db = getDatabase()
     const monitoring = getLiveMonitoringService()
     const manager = getSourceManager()
-
-    const [ffAvailable, ffVersion, ffBundled] = await Promise.all([
-      analyzer.isAvailable(),
-      analyzer.getVersion().catch(() => null),
-      analyzer.isBundledVersion().catch(() => false),
-    ])
 
     const dbPath = db.getDbPath()
     let dbSizeMB = 0
@@ -91,7 +83,7 @@ async function getDiagnosticInfo(): Promise<DiagnosticInfo> {
     }))
 
     return {
-      ffprobe: { available: ffAvailable, version: ffVersion, bundled: ffBundled },
+      ffprobe: { available: false, version: null, bundled: false },
       database: { path: path.basename(dbPath), sizeMB: dbSizeMB },
       libraries,
       monitoring: { enabled: monitoring.isMonitoringActive() },

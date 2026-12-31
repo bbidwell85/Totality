@@ -45,32 +45,6 @@ export default defineConfig({
         }
       },
       {
-        // FFprobe worker thread
-        entry: path.resolve(__dirname, 'src/main/workers/ffprobe-worker.ts'),
-        vite: {
-          build: {
-            outDir: path.resolve(__dirname, 'dist-electron/main'),
-            minify: 'esbuild',
-            lib: {
-              entry: path.resolve(__dirname, 'src/main/workers/ffprobe-worker.ts'),
-              formats: ['cjs'],
-              fileName: () => 'ffprobe-worker.cjs'
-            },
-            rollupOptions: {
-              external: ['worker_threads', 'child_process', 'fs', 'path'],
-              output: {
-                format: 'cjs',
-                entryFileNames: 'ffprobe-worker.cjs'
-              }
-            }
-          },
-          esbuild: {
-            drop: ['debugger'],
-            pure: ['console.log', 'console.debug', 'console.info'],
-          }
-        }
-      },
-      {
         // Preload scripts
         entry: path.resolve(__dirname, 'src/preload/index.ts'),
         onstart(args) {

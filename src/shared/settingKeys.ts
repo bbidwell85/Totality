@@ -51,11 +51,6 @@ musicbrainz_api_token: 'musicbrainz_api_token',
   quality_codec_av1: 'quality_codec_av1',
   quality_codec_vp9: 'quality_codec_vp9',
 
-  // FFprobe settings
-  ffprobe_enabled: 'ffprobe_enabled',
-  ffprobe_parallel_enabled: 'ffprobe_parallel_enabled',
-  ffprobe_batch_size: 'ffprobe_batch_size',
-
   // Library view preferences
   library_view_prefs: 'library_view_prefs',
 

@@ -388,14 +388,6 @@ app.on('before-quit', async (event) => {
   const willAutoInstall = updateState.status === 'downloaded'
   autoUpdateService.cleanup()
 
-  // Shutdown FFprobe worker pool (terminate workers before closing DB)
-  try {
-    const { getFFprobeWorkerPool } = await import('./services/FFprobeWorkerPool')
-    await getFFprobeWorkerPool().shutdown()
-  } catch {
-    // Pool may not have been initialized
-  }
-
   // Flush log buffer to disk
   await getLoggingService().shutdown()
 

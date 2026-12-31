@@ -123,42 +123,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('scan:autoRefreshComplete', handler)
   },
 
-  // ============================================================================
-  // FFPROBE FILE ANALYSIS
-  // ============================================================================
-
-  // Check if FFprobe is available on the system
-  ffprobeIsAvailable: () => ipcRenderer.invoke('ffprobe:isAvailable'),
-
-  // Get FFprobe version string
-  ffprobeGetVersion: () => ipcRenderer.invoke('ffprobe:getVersion'),
-
-  // Analyze a media file with FFprobe
-  ffprobeAnalyzeFile: (filePath: string) => ipcRenderer.invoke('ffprobe:analyzeFile', filePath),
-
-  // Check if FFprobe can be auto-installed on this platform
-  ffprobeCanInstall: () => ipcRenderer.invoke('ffprobe:canInstall'),
-
-  // Install FFprobe automatically
-  ffprobeInstall: () => ipcRenderer.invoke('ffprobe:install'),
-
-  // Uninstall bundled FFprobe
-  ffprobeUninstall: () => ipcRenderer.invoke('ffprobe:uninstall'),
-
-  // Check if current FFprobe is the bundled version
-  ffprobeIsBundled: () => ipcRenderer.invoke('ffprobe:isBundled'),
-  ffmpegIsAvailable: () => ipcRenderer.invoke('ffmpeg:isAvailable'),
-
-  // Check for FFprobe updates
-  ffprobeCheckForUpdate: () => ipcRenderer.invoke('ffprobe:checkForUpdate'),
-
-  // Listen for FFprobe install progress
-  onFFprobeInstallProgress: (callback: (progress: { stage: string; percent: number }) => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, progress: { stage: string; percent: number }) => callback(progress)
-    ipcRenderer.on('ffprobe:installProgress', handler)
-    return () => ipcRenderer.removeListener('ffprobe:installProgress', handler)
-  },
-
   // Quality Analysis
   qualityAnalyzeAll: () => ipcRenderer.invoke('quality:analyzeAll'),
   qualityGetDistribution: (sourceId?: string, mediaType?: 'movie' | 'episode') => ipcRenderer.invoke('quality:getDistribution', sourceId, mediaType),
@@ -768,93 +732,6 @@ export interface ElectronAPI {
   // Auto-refresh Events
   onAutoRefreshStarted: (callback: () => void) => () => void
   onAutoRefreshComplete: (callback: () => void) => () => void
-
-  // ============================================================================
-  // FFPROBE FILE ANALYSIS
-  // ============================================================================
-
-  // Check if FFprobe is available on the system
-  ffprobeIsAvailable: () => Promise<boolean>
-
-  // Get FFprobe version string
-  ffprobeGetVersion: () => Promise<string | null>
-
-  // Analyze a media file with FFprobe
-  ffprobeAnalyzeFile: (filePath: string) => Promise<{
-    success: boolean
-    error?: string
-    filePath: string
-    container?: string
-    duration?: number
-    fileSize?: number
-    overallBitrate?: number
-    video?: {
-      index: number
-      codec: string
-      profile?: string
-      level?: number
-      width: number
-      height: number
-      bitrate?: number
-      frameRate?: number
-      bitDepth?: number
-      pixelFormat?: string
-      colorSpace?: string
-      colorTransfer?: string
-      colorPrimaries?: string
-      hdrFormat?: string
-    }
-    audioTracks: Array<{
-      index: number
-      codec: string
-      profile?: string
-      channels: number
-      channelLayout?: string
-      bitrate?: number
-      sampleRate?: number
-      bitDepth?: number
-      language?: string
-      title?: string
-      isDefault: boolean
-      hasObjectAudio: boolean
-    }>
-    subtitleTracks: Array<{
-      index: number
-      codec: string
-      language?: string
-      title?: string
-      isDefault: boolean
-      isForced: boolean
-    }>
-  }>
-
-  // Check if FFprobe can be auto-installed on this platform
-  ffprobeCanInstall: () => Promise<boolean>
-
-  // Install FFprobe automatically
-  ffprobeInstall: () => Promise<{
-    success: boolean
-    error?: string
-    path?: string
-  }>
-
-  // Uninstall bundled FFprobe
-  ffprobeUninstall: () => Promise<{ success: boolean; error?: string }>
-
-  // Check if current FFprobe is the bundled version
-  ffprobeIsBundled: () => Promise<boolean>
-  ffmpegIsAvailable: () => Promise<boolean>
-
-  // Check for FFprobe updates
-  ffprobeCheckForUpdate: () => Promise<{
-    currentVersion: string | null
-    latestVersion: string | null
-    updateAvailable: boolean
-    error?: string
-  }>
-
-  // Listen for FFprobe install progress
-  onFFprobeInstallProgress: (callback: (progress: { stage: string; percent: number }) => void) => () => void
 
   // Quality Analysis
   qualityAnalyzeAll: () => Promise<number>
