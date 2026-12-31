@@ -141,6 +141,22 @@ function drawSankey({
     .attr('stroke-width', d => Math.max(compact ? 1 : 1.5, d.width))
     .attr('opacity', d => isDoneLink(d) && !compact ? LINK_DONE : LINK_REST)
 
+  // Animate links drawing in (stroke-dashoffset reveal)
+  if (!compact) {
+    linkSel.each(function () {
+      const pathLen = (this as SVGPathElement).getTotalLength()
+      select(this)
+        .attr('stroke-dasharray', pathLen)
+        .attr('stroke-dashoffset', pathLen)
+        .transition()
+        .duration(600)
+        .delay((_d, i) => i * 30)
+        .ease(t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2) // ease-in-out cubic
+        .attr('stroke-dashoffset', 0)
+        .on('end', function () { select(this).attr('stroke-dasharray', null) })
+    })
+  }
+
   const drawnH = (d: LaidNode) => Math.max(minNodeH, d.y1 - d.y0)
   const drawnY = (d: LaidNode) => (d.y0 + d.y1) / 2 - drawnH(d) / 2
 
