@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.5.0](https://github.com/bbidwell85/Totality/compare/v0.4.6...v0.5.0) (2026-12-31)
+
+
+### Features
+
+* **Progress charts:** New Sankey flow charts on the Dashboard visualizing upgrade pipeline (backlog → wishlist → upgraded) and missing content pipeline (collections, series, wishlist) with animated link transitions
+* **Plex-only release:** Streamlined for Plex — removed all non-Plex providers for a leaner, faster experience
+
+### Bug Fixes
+
+* **Wishlist auto-completion:** Fixed false completion from old upgrades — now requires `upgraded_at > added_at` and checks specific seasons only
+* **Wishlist duplicates:** Episodes from the same season can now both be wishlisted; completed items no longer block re-adding
+* **Quality scoring:** Settings hash prevents false upgrade detection when scoring thresholds change
+* **Deletion safety:** 80% threshold guard prevents partial Plex API responses from wiping valid library items
+* **Upgrade history:** TMDB-based history transfer preserves upgrade tracking when Plex reassigns rating keys
+* **Incremental scan:** Media fingerprint comparison (container, bitrate, size, codec, resolution) detects file replacements even when Plex doesn't update timestamps
+* **Collection modal:** Now shows all owned movies instead of only those on the current page
+* **Trakt attribution:** Added official Trakt brand logo per branding guidelines
+
+### Performance
+
+* **Dashboard IPC reduction:** 30 IPC calls per reload reduced to 12 — upgrade/completeness/issues data read from pipeline snapshot, settings and exclusions fetched via batch APIs
+* **Post-scan event coalescing:** Series analysis, quality analysis, and wishlist checks now complete before emitting a single `library:updated` event (previously 2–4 independent events)
+* **Prepared statement cache:** Hot-path database queries (`getSetting`, `getQualityScore`, `upsertQualityScore`) use cached prepared statements
+* **N+1 query fix:** Ownership check uses batch quality score lookup instead of per-item queries
+* **SQL-side filtering:** Pipeline snapshot filters incomplete collections/series in SQL instead of fetching all rows and filtering in JavaScript
+* **Library reload debounce:** Scan completion reloads now route through debounced handler
+
 ### [0.4.6](https://github.com/bbidwell85/Totality/compare/v0.4.5...v0.4.6) (2026-11-16)
 
 
