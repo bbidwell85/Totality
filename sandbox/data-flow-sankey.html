@@ -3,174 +3,231 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Totality — Data Flow Architecture</title>
+<title>Totality — Architecture</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body {
-    background: #0e0e10; color: #f3f4f6;
-    font-family: 'Plus Jakarta Sans', sans-serif;
-    padding: 32px 24px; min-height: 100vh;
-  }
+  body { background: #0e0e10; color: #f3f4f6; font-family: 'Plus Jakarta Sans', sans-serif; padding: 32px 24px; min-height: 100vh; }
   h1 { font-size: 20px; font-weight: 500; letter-spacing: -0.01em; margin-bottom: 4px; }
-  .sub { font-size: 13px; color: #9ca3af; margin-bottom: 24px; }
-  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; }
+  .sub { font-size: 13px; color: #6b7280; margin-bottom: 24px; line-height: 1.6; max-width: 800px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
   .legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #9ca3af; }
   .legend-dot { width: 8px; height: 8px; border-radius: 2px; }
-  .chart { width: 100%; overflow-x: auto; }
-  .tooltip {
-    position: fixed; background: #18181b; border: 1px solid #2a2a2f;
-    border-radius: 12px; padding: 10px 14px; font-size: 12px;
-    pointer-events: none; opacity: 0; transition: opacity 0.12s;
-    z-index: 10; box-shadow: 0 8px 32px rgba(0,0,0,0.5); max-width: 340px;
-  }
+  .diagram { width: 100%; overflow-x: auto; margin-bottom: 40px; }
+  .tooltip { position: fixed; background: #18181b; border: 1px solid #2a2a2f; border-radius: 12px; padding: 10px 14px; font-size: 12px; pointer-events: none; opacity: 0; transition: opacity 0.12s; z-index: 10; box-shadow: 0 8px 32px rgba(0,0,0,0.5); max-width: 360px; }
   .tooltip.visible { opacity: 1; }
   .tooltip .t { font-weight: 500; margin-bottom: 4px; font-size: 13px; }
   .tooltip .d { color: #9ca3af; white-space: pre-line; line-height: 1.5; font-size: 11px; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; }
+  .tab { padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.15s; border: none; font-family: inherit; }
+  .tab.active { background: #f3f4f6; color: #0e0e10; }
+  .tab:not(.active) { background: transparent; color: #6b7280; }
+  .tab:not(.active):hover { color: #f3f4f6; background: #27272a; }
+  .flow-section { display: none; }
+  .flow-section.active { display: block; }
 </style>
 </head>
 <body>
 
-<h1>Totality data flow</h1>
-<p class="sub">How data enters, is processed, stored, and displayed across the application (Plex-only release)</p>
+<h1>Totality architecture</h1>
+<p class="sub">Three views: component architecture, library ingestion workflow, and data retrieval path. Link widths are uniform (dependency map, not measured quantities). Hover any node or link for details.</p>
 
+<div class="tabs" id="tabs">
+  <button class="tab active" data-flow="architecture">Component architecture</button>
+  <button class="tab" data-flow="ingestion">Library ingestion</button>
+  <button class="tab" data-flow="retrieval">Data retrieval</button>
+</div>
 <div class="legend" id="legend"></div>
-<div class="chart" id="chart"></div>
+<div class="flow-section active" id="flow-architecture"><div class="diagram" id="chart-architecture"></div></div>
+<div class="flow-section" id="flow-ingestion"><div class="diagram" id="chart-ingestion"></div></div>
+<div class="flow-section" id="flow-retrieval"><div class="diagram" id="chart-retrieval"></div></div>
 <div class="tooltip" id="tooltip"></div>
 
 <script src="https://unpkg.com/d3@7.9.0/dist/d3.min.js"></script>
 <script src="https://unpkg.com/d3-sankey@0.12.3/dist/d3-sankey.min.js"></script>
 <script>
-const CAT = {
-  external:  { color: 'hsl(38 80% 58%)',  label: 'External APIs' },
-  provider:  { color: 'hsl(190 60% 55%)', label: 'Provider layer' },
-  service:   { color: 'hsl(265 55% 65%)', label: 'Business services' },
-  database:  { color: 'hsl(145 55% 50%)', label: 'Database (SQLite)' },
-  ipc:       { color: 'hsl(220 15% 55%)', label: 'IPC bridge' },
-  context:   { color: 'hsl(213 75% 60%)', label: 'React contexts' },
-  ui:        { color: 'hsl(345 50% 62%)', label: 'UI components' },
-  event:     { color: 'hsl(325 45% 60%)', label: 'Events' },
+const CATS = {
+  external:    { color: 'hsl(38 80% 58%)',  label: 'External sources' },
+  integration: { color: 'hsl(190 60% 55%)', label: 'Integration' },
+  domain:      { color: 'hsl(265 55% 65%)', label: 'Domain logic' },
+  persistence: { color: 'hsl(145 55% 50%)', label: 'Persistence' },
+  ipc:         { color: 'hsl(220 15% 55%)', label: 'Electron IPC' },
+  state:       { color: 'hsl(213 75% 60%)', label: 'React state' },
+  ui:          { color: 'hsl(345 50% 62%)', label: 'Presentation' },
+  event:       { color: 'hsl(325 45% 60%)', label: 'Events' },
+  background:  { color: 'hsl(30 50% 55%)',  label: 'Background tasks' },
 }
 
-const nodes = [
-  // Col 0: External data sources
-  { id: 'plex-api',       col: 0, name: 'Plex API',        cat: 'external', hint: 'OAuth auth, library metadata, media streams, poster art\nEndpoints: /library/sections, /library/metadata\nupdatedAt timestamps for incremental change detection' },
-  { id: 'tmdb-api',       col: 0, name: 'TMDB API',        cat: 'external', hint: 'Movie/TV metadata, collections, series episodes, person filmography\n40 req/s rate limit, 24hr in-memory cache' },
-  { id: 'musicbrainz-api',col: 0, name: 'MusicBrainz API', cat: 'external', hint: 'Artist discography, album metadata, release groups\n1 req/s strict rate limit' },
-  { id: 'trakt-api',      col: 0, name: 'Trakt API',       cat: 'external', hint: 'Watchlist import (optional)\nTwo-step: fetch → preview → user selects → add' },
+// All links use uniform weight — this is a dependency map, not a data volume chart
+const W = 4
 
-  // Col 1: Provider / ingestion layer
-  { id: 'plex-provider',  col: 1, name: 'Plex Provider',   cat: 'provider', hint: 'PlexProvider.ts — scan, incremental detect, music scan\nCompares Plex updatedAt against DB-stored Plex timestamps\nExtracts: resolution, bitrate, codec, HDR, audio tracks\nTransfers upgrade history on ratingKey change (TMDB match)' },
-  { id: 'scan-reconcile', col: 1, name: 'Scan reconciliation', cat: 'provider', hint: 'Stale item removal with safety guards:\n• Zero-item guard (refuses if API returns 0)\n• 80% threshold guard (refuses partial responses)\nOrphan cleanup, deletion cascade to scores/wishlist' },
+const FLOWS = {
+  architecture: {
+    nodes: [
+      // Col 0: External
+      { id: 'plex',         col: 0, name: 'Plex API',           cat: 'external',    hint: 'OAuth auth, library metadata, media streams\nupdatedAt timestamps for change detection' },
+      { id: 'tmdb',         col: 0, name: 'TMDB',               cat: 'external',    hint: 'Movie/TV metadata, collections, episodes\n40 req/s, 24hr cache' },
+      { id: 'musicbrainz',  col: 0, name: 'MusicBrainz',        cat: 'external',    hint: 'Artist discography, album metadata\n1 req/s strict rate limit' },
 
-  // Col 2: Business services
-  { id: 'quality-analyzer',col: 2, name: 'Quality Analyzer', cat: 'service', hint: 'QualityAnalyzer.ts — scores every media item 0-100\nResolution tier → bitrate vs thresholds → codec multiplier\nAudio: shared formula (src/shared/audioScoring.ts)\nStores settings_hash per score for upgrade detection\nOnly sets upgraded_at when settings hash matches (real file change)' },
-  { id: 'series-complete', col: 2, name: 'Series completeness', cat: 'service', hint: 'SeriesCompletenessService.ts\nCompares owned episodes vs TMDB season data\nDerives owned = total - missing (invariant enforcement)' },
-  { id: 'collection-complete', col: 2, name: 'Collection completeness', cat: 'service', hint: 'MovieCollectionService.ts\nCompares owned movies vs TMDB collection parts\nTheatrical lag filtering, dedup by TMDB ID\nSkips storage on TMDB fetch failure (no misleading 100%)' },
-  { id: 'music-complete',  col: 2, name: 'Music completeness', cat: 'service', hint: 'MusicBrainzService.ts + MusicQualityAnalyzer.ts\nArtist discography, album completeness\nTiers: Hi-Res > Lossless > High Lossy > Medium > Low' },
-  { id: 'wishlist-service', col: 2, name: 'Wishlist completion', cat: 'service', hint: 'WishlistCompletionService.ts\nAuto-completes missing items when acquired\nUpgrade completion requires:\n• upgraded_at > item.added_at (no old upgrades)\n• isVideoQualityImproved (real improvement)\nSeason completion: checks specific season, not whole series\nDuplicate check: tmdb_id + season + episode, active only' },
-  { id: 'live-monitoring', col: 2, name: 'Live monitoring',  cat: 'service', hint: 'LiveMonitoringService.ts\nPolls Plex at configurable intervals\nCompares all items updatedAt vs DB Plex timestamps\nPer-source overlap guard, pause during manual scans\nNotifications only for new issues (not repeated)' },
-  { id: 'task-queue',      col: 2, name: 'Task queue',       cat: 'service', hint: 'TaskQueueService.ts\nSerialized background tasks: scan, completeness, quality\nDedup by type+source+library, max depth 50 (throws on full)\nPause/resume/cancel, notification on completion' },
+      // Col 1: Integration (main process)
+      { id: 'plex-client',  col: 1, name: 'Plex provider',      cat: 'integration', hint: 'PlexProvider.ts\nNormalizes Plex responses → application models\nExtracts: resolution, bitrate, codec, HDR, audio\nMedia fingerprint for change detection' },
+      { id: 'tmdb-client',  col: 1, name: 'TMDB service',       cat: 'integration', hint: 'TMDBService.ts — cached, rate-limited\nSeries/collection/filmography lookups' },
+      { id: 'mb-client',    col: 1, name: 'MusicBrainz service', cat: 'integration', hint: 'MusicBrainzService.ts\nArtist discography queries, 1 req/s' },
 
-  // Col 3: Database tables
-  { id: 'db-media',        col: 3, name: 'media_items',      cat: 'database', hint: 'Movies + episodes with full video/audio specs\nPlex ID (ratingKey), resolution, bitrate, codecs, file path\nupdated_at stores Plex timestamp via COALESCE(excluded, now)\nDeletion unlinks wishlist refs, reverts completed upgrades' },
-  { id: 'db-quality',      col: 3, name: 'quality_scores',   cat: 'database', hint: 'Per-item quality score (0-100)\nquality_tier (SD/720p/1080p/4K), tier_quality (LOW/MED/HIGH)\nUpgrade tracking: previous_quality_tier, upgraded_at\nsettings_hash: scoring config when score was computed\nUpgrade detection suppressed when settings_hash differs' },
-  { id: 'db-series',       col: 3, name: 'series_completeness', cat: 'database', hint: 'Per-series ownership and missing episodes (JSON)\nowned = total - missing.length (derived, not independent)' },
-  { id: 'db-collections',  col: 3, name: 'movie_collections', cat: 'database', hint: 'Franchise collections with missing movies (JSON)\nowned_movie_ids, completeness_percentage' },
-  { id: 'db-music',        col: 3, name: 'music_*',          cat: 'database', hint: 'music_artists, music_albums, music_tracks\nmusic_quality_scores, artist_completeness, album_completeness' },
-  { id: 'db-wishlist',     col: 3, name: 'wishlist_items',   cat: 'database', hint: 'Global (no source_id), reason: missing/upgrade\nDuplicate check: tmdb_id + season + episode, active only\nCompleted items don\'t block re-adding\nDeletion cascade: unlinks on media_item delete' },
-  { id: 'db-settings',     col: 3, name: 'settings + config', cat: 'database', hint: 'Key-value settings, media_sources, library_scans\nexclusions, notifications, task_queue, quality_snapshots\nscoring_baseline_v1: one-time upgrade tracking reset' },
+      // Col 2: Domain (main process)
+      { id: 'scanner',      col: 2, name: 'Scan + reconcile',   cat: 'domain',      hint: 'Full scan: process all items\nIncremental: fingerprint comparison\nReconciliation: 0-item + 80% guards\nUpgrade history transfer on ratingKey change' },
+      { id: 'quality',      col: 2, name: 'Quality analysis',   cat: 'domain',      hint: 'QualityAnalyzer.ts — scores 0-100\nSettings hash per score (formula vs file change)\nShared audio: src/shared/audioScoring.ts' },
+      { id: 'completeness', col: 2, name: 'Completeness',       cat: 'domain',      hint: 'Series/collection/music completeness\nInvariant: total = owned + missing\nDerived owned count' },
+      { id: 'wishlist-svc', col: 2, name: 'Wishlist service',   cat: 'domain',      hint: 'Auto-complete: upgraded_at > added_at\nSeason: specific season only\nDuplicate: tmdb+season+episode, active only' },
+      { id: 'monitoring',   col: 2, name: 'Live monitoring',    cat: 'background',  hint: 'Polls Plex, compares fingerprints\nPer-source overlap guard\nPause during manual scans' },
+      { id: 'task-queue',   col: 2, name: 'Task queue',         cat: 'background',  hint: 'Serialized: scan, completeness, quality\nDedup by type+source+library\nMax 50, throws on full' },
 
-  // Col 4: IPC + Events
-  { id: 'ipc-handlers',    col: 4, name: 'IPC handlers',     cat: 'ipc', hint: 'src/main/ipc/*.ts — Zod-validated inputs\nAll Plex auth handlers validated (PositiveInt, NonEmptyString)\nChannels: sources, database, quality, music, series,\ncollections, wishlist, monitoring, taskQueue, logging\npipeline:getSnapshot — consistent 11-query snapshot' },
-  { id: 'events',          col: 4, name: 'IPC events',       cat: 'event', hint: 'library:updated, wishlist-changed, scan:completed\nsettings:changed, notifications:new, taskQueue:updated\nDebounced in renderer (300-500ms)' },
+      // Col 3: Persistence
+      { id: 'db-write',     col: 3, name: 'SQLite (writes)',    cat: 'persistence', hint: 'Upsert media, scores, completeness\nPreserves Plex timestamps\nSettings hash, upgrade tracking\nDeletion cascade → wishlist cleanup' },
+      { id: 'db-read',      col: 3, name: 'SQLite (reads)',     cat: 'persistence', hint: 'Query media, scores, completeness, wishlist\npipeline:getSnapshot — 11 sync queries\nFiltered by source, type, needsUpgrade' },
 
-  // Col 5: React contexts + hooks
-  { id: 'ctx-source',      col: 5, name: 'SourceContext',    cat: 'context', hint: 'Source CRUD, scan progress, provider auth flows\nTracks per-source library types (hasMovies/hasTV/hasMusic)' },
-  { id: 'ctx-wishlist',    col: 5, name: 'WishlistContext',  cat: 'context', hint: 'Wishlist state: items, counts, filters\naddItem, removeItem, markCompleted, checkExists' },
-  { id: 'ctx-theme',       col: 5, name: 'ThemeContext',     cat: 'context', hint: '14 themes, dark/light/system modes\neffectiveIsDark drives chart colors' },
-  { id: 'hook-pipeline',   col: 5, name: 'usePipelineData',  cat: 'context', hint: 'Single pipeline:getSnapshot IPC call\nAll 11 queries run synchronously — consistent snapshot\nReloads on wishlist-changed, library:updated, scan:completed\nFilters wishlist by sourceItemIds (source scoping)' },
+      // Col 4: IPC boundary (main process side)
+      { id: 'ipc-handle',   col: 4, name: 'IPC handlers',      cat: 'ipc',         hint: 'ipcMain.handle — Zod-validated\npipeline:getSnapshot (consistent snapshot)\nSome handlers query DB directly\nSome delegate to services' },
+      { id: 'events-out',   col: 4, name: 'Event dispatcher',   cat: 'event',       hint: 'Push: library:updated, scan:completed\nwishlist:changed, settings:changed\nInvalidation signals — not data transfer' },
 
-  // Col 6: UI components
-  { id: 'ui-dashboard',    col: 6, name: 'Dashboard',        cat: 'ui', hint: 'Two bento cards (Quality upgrades + Missing content)\nUpgrade + completeness lists with virtual scrolling\n~25 parallel IPC calls across 3 tiers' },
-  { id: 'ui-sankey',       col: 6, name: 'Sankey charts',    cat: 'ui', hint: 'D3-sankey flow diagrams (7 modules in pipeline/)\nQuality: tier → status → upgraded quality rating\nMissing: source → status → acquired\nClickable nodes, draggable detail popover\nLink draw animation, theme-aware colors' },
-  { id: 'ui-library',      col: 6, name: 'Library browser',  cat: 'ui', hint: 'Virtual-scrolled grid/list views\nMovies, TV (season/episode drill-down), Music\nAlphabet nav, pagination, detail modal' },
-  { id: 'ui-detail',       col: 6, name: 'MediaDetails',     cat: 'ui', hint: 'Quality arc gauge, audio track selection\nLive audio score via shared audioScoring.ts\nVersion comparison, wishlist button, rescan' },
-  { id: 'ui-wishlist',     col: 6, name: 'Wishlist panel',   cat: 'ui', hint: 'Slide-out panel with filter/sort\nStar rating, notes, store links\nCSV export, Plex/Trakt sync' },
-  { id: 'ui-settings',     col: 6, name: 'Settings',         cat: 'ui', hint: 'Quality thresholds, monitoring intervals\nTMDB/MusicBrainz API keys, themes\nLibrary enable/disable, exclusions, DB management' },
-]
+      // Col 5: Preload bridge
+      { id: 'preload',      col: 5, name: 'Preload bridge',     cat: 'ipc',         hint: 'contextBridge.exposeInMainWorld\nwindow.electronAPI — typed bindings\nEvent subscriptions (on/removeListener)\nSecurity boundary enforcement' },
 
-const links = [
-  // External → Provider
-  { source: 'plex-api',        target: 'plex-provider',      value: 20, hint: 'Library items, media streams, artwork URLs\nupdatedAt timestamps for change detection' },
-  { source: 'plex-api',        target: 'live-monitoring',     value: 5,  hint: 'Polling: fetches all items, compares updatedAt vs DB' },
+      // Col 6: React state
+      { id: 'contexts',     col: 6, name: 'Contexts',           cat: 'state',       hint: 'SourceContext: source CRUD, library types\nWishlistContext: cached items, counts\nThemeContext: effectiveIsDark' },
+      { id: 'hooks',        col: 6, name: 'Data hooks',         cat: 'state',       hint: 'usePipelineData: single snapshot call\nusePagination, useLibraryState\nEvent-driven reload (debounced 300ms)' },
 
-  // Provider → Services/DB
-  { source: 'plex-provider',   target: 'scan-reconcile',     value: 12, hint: 'Scanned items → stale removal with 80% threshold guard\nTMDB-based upgrade history transfer on ratingKey change' },
-  { source: 'plex-provider',   target: 'db-media',           value: 18, hint: 'Upsert media_items preserving Plex timestamps\nCOALESCE(excluded.updated_at, datetime(now))' },
-  { source: 'scan-reconcile',  target: 'db-media',           value: 5,  hint: 'Delete stale items → cascade to quality/wishlist\nUnlinks wishlist refs, reverts completed upgrades' },
+      // Col 7: Presentation
+      { id: 'dashboard',    col: 7, name: 'Dashboard',          cat: 'ui',          hint: 'Quality upgrades + Missing content cards\nUpgrade/completeness lists' },
+      { id: 'sankey',       col: 7, name: 'Sankey charts',      cat: 'ui',          hint: '7 modules in pipeline/\nTier → status → quality rating' },
+      { id: 'library',      col: 7, name: 'Library browser',    cat: 'ui',          hint: 'Virtual-scrolled grid/list\nMovies, TV, Music' },
+      { id: 'detail',       col: 7, name: 'Media details',      cat: 'ui',          hint: 'Quality arc gauge, live audio score\nVersion comparison, wishlist button' },
+    ],
+    links: [
+      // External → Integration
+      { source: 'plex',        target: 'plex-client',  value: W },
+      { source: 'tmdb',        target: 'tmdb-client',  value: W },
+      { source: 'musicbrainz', target: 'mb-client',    value: W },
 
-  // Services → Database
-  { source: 'quality-analyzer', target: 'db-quality',        value: 15, hint: 'Quality scores + settings_hash per row\nUpgrade detection only when hash matches (real file change)' },
-  { source: 'series-complete',  target: 'db-series',         value: 8,  hint: 'Owned/missing episodes, derived owned count' },
-  { source: 'collection-complete', target: 'db-collections', value: 6,  hint: 'Owned/missing movies, skips on TMDB failure' },
-  { source: 'music-complete',   target: 'db-music',          value: 7,  hint: 'Artist/album completeness, music quality scores' },
-  { source: 'wishlist-service', target: 'db-wishlist',       value: 4,  hint: 'Auto-complete: requires upgraded_at > added_at\nSeason check: specific season only, not whole series' },
-  { source: 'task-queue',       target: 'db-settings',       value: 3,  hint: 'Task persistence, new-issues-only notifications' },
-  { source: 'live-monitoring',  target: 'task-queue',        value: 4,  hint: 'Triggers incremental scans, completeness re-analysis' },
+      // Integration → Domain
+      { source: 'plex-client', target: 'scanner',      value: W, hint: 'Normalized media items' },
+      { source: 'tmdb-client', target: 'completeness', value: W, hint: 'Series/collection reference data' },
+      { source: 'mb-client',   target: 'completeness', value: W, hint: 'Artist discography reference' },
 
-  // External → Services (metadata enrichment)
-  { source: 'tmdb-api',         target: 'series-complete',   value: 8,  hint: 'Season/episode data, air dates' },
-  { source: 'tmdb-api',         target: 'collection-complete', value: 6, hint: 'Collection parts, release dates, posters' },
-  { source: 'musicbrainz-api',  target: 'music-complete',    value: 7,  hint: 'Artist discography, album types (album/EP/single)' },
-  { source: 'trakt-api',        target: 'db-wishlist',       value: 2,  hint: 'Watchlist import → wishlist items' },
+      // Domain → Persistence (writes)
+      { source: 'scanner',     target: 'db-write',     value: W, hint: 'Upsert media_items, delete stale' },
+      { source: 'quality',     target: 'db-write',     value: W, hint: 'quality_scores + settings_hash' },
+      { source: 'completeness',target: 'db-write',     value: W, hint: 'series/collection/music completeness' },
+      { source: 'wishlist-svc',target: 'db-write',     value: W, hint: 'Auto-complete wishlist items' },
 
-  // Database → Quality (scoring reads media data)
-  { source: 'db-media',         target: 'quality-analyzer',  value: 15, hint: 'Media specs for scoring: bitrate, codec, resolution\nSettings hash computed from current thresholds/multipliers' },
+      // Persistence (reads) → Domain (scoring reads media data)
+      { source: 'db-read',     target: 'quality',      value: W, hint: 'Media specs for scoring' },
+      { source: 'db-read',     target: 'scanner',      value: W, hint: 'Existing records for reconciliation\nFingerprint comparison' },
 
-  // Database → IPC
-  { source: 'db-media',         target: 'ipc-handlers',      value: 14, hint: 'getMediaItems (no default limit), getMediaItemById' },
-  { source: 'db-quality',       target: 'ipc-handlers',      value: 10, hint: 'getQualityDistribution, getRecentlyUpgraded' },
-  { source: 'db-series',        target: 'ipc-handlers',      value: 6,  hint: 'seriesGetIncomplete, seriesGetStats' },
-  { source: 'db-collections',   target: 'ipc-handlers',      value: 5,  hint: 'collectionsGetIncomplete, collectionsGetStats' },
-  { source: 'db-music',         target: 'ipc-handlers',      value: 6,  hint: 'musicGetAlbumsNeedingUpgrade, musicGetStats' },
-  { source: 'db-wishlist',      target: 'ipc-handlers',      value: 8,  hint: 'wishlistGetAll, wishlistCheckExists (active only)' },
-  { source: 'db-settings',      target: 'ipc-handlers',      value: 4,  hint: 'getSetting, getLibraryStats, getStorageAnalytics' },
+      // Domain internal chains
+      { source: 'scanner',     target: 'quality',      value: W, hint: 'Triggers scoring after scan' },
+      { source: 'scanner',     target: 'completeness', value: W, hint: 'Triggers completeness re-analysis' },
+      { source: 'scanner',     target: 'wishlist-svc', value: W, hint: 'Triggers completion check' },
 
-  // IPC → Events
-  { source: 'ipc-handlers',     target: 'events',            value: 10, hint: 'Mutations emit change events to renderer' },
+      // Background → Domain
+      { source: 'monitoring',  target: 'scanner',      value: W, hint: 'Incremental scan on poll' },
+      { source: 'task-queue',  target: 'scanner',      value: W, hint: 'Queued scan tasks' },
+      { source: 'task-queue',  target: 'completeness', value: W, hint: 'Queued completeness analysis' },
+      { source: 'plex',        target: 'monitoring',   value: W, hint: 'Polling: all items for fingerprint' },
 
-  // IPC + Events → Contexts
-  { source: 'ipc-handlers',     target: 'ctx-source',        value: 8,  hint: 'Source CRUD, scan results, library types' },
-  { source: 'ipc-handlers',     target: 'ctx-wishlist',      value: 6,  hint: 'Wishlist items, counts, CRUD results' },
-  { source: 'events',           target: 'hook-pipeline',     value: 5,  hint: 'library:updated, wishlist-changed → reload pipeline' },
-  { source: 'events',           target: 'ctx-wishlist',      value: 3,  hint: 'wishlist:changed → refresh items' },
-  { source: 'ipc-handlers',     target: 'ctx-theme',         value: 2,  hint: 'Theme settings, effectiveIsDark' },
-  { source: 'ipc-handlers',     target: 'hook-pipeline',     value: 8,  hint: 'Single pipeline:getSnapshot call\n11 queries run synchronously — guaranteed consistent snapshot' },
+      // Domain → Events (push notifications)
+      { source: 'scanner',     target: 'events-out',   value: W, hint: 'scan:completed, library:updated' },
+      { source: 'wishlist-svc',target: 'events-out',   value: W, hint: 'wishlist:changed' },
 
-  // Contexts → UI
-  { source: 'ctx-source',       target: 'ui-dashboard',      value: 5,  hint: 'activeSourceId, hasMovies/TV/Music' },
-  { source: 'ctx-wishlist',     target: 'ui-wishlist',       value: 6,  hint: 'items, counts, addItem, removeItem' },
-  { source: 'ctx-wishlist',     target: 'ui-detail',         value: 3,  hint: 'AddToWishlistButton reads items for match' },
-  { source: 'ctx-theme',        target: 'ui-sankey',         value: 2,  hint: 'effectiveIsDark → chart color palette' },
-  { source: 'hook-pipeline',    target: 'ui-sankey',         value: 10, hint: 'PipelineModel: upgrade + missing graph data' },
-  { source: 'hook-pipeline',    target: 'ui-dashboard',      value: 5,  hint: 'Shared model passed to both pipeline cards' },
+      // Persistence → IPC (reads for renderer)
+      { source: 'db-read',     target: 'ipc-handle',   value: W, hint: 'Query results for renderer' },
 
-  // IPC direct to UI
-  { source: 'ipc-handlers',     target: 'ui-dashboard',      value: 8,  hint: 'Tier 1-3 dashboard data: stats, upgrades, completeness' },
-  { source: 'ipc-handlers',     target: 'ui-library',        value: 10, hint: 'Paginated media items, completeness data' },
-  { source: 'ipc-handlers',     target: 'ui-detail',         value: 5,  hint: 'getMediaItemById, getMediaItemVersions' },
-  { source: 'ipc-handlers',     target: 'ui-settings',       value: 3,  hint: 'getAllSettings, quality thresholds' },
-]
+      // IPC → Preload (responses + events)
+      { source: 'ipc-handle',  target: 'preload',      value: W, hint: 'IPC responses (invoke/handle)' },
+      { source: 'events-out',  target: 'preload',      value: W, hint: 'Pushed events (ipcRenderer.on)\nInvalidation signals' },
+
+      // Preload → React state
+      { source: 'preload',     target: 'contexts',     value: W, hint: 'API responses → context state\nEvent subscriptions → reloads' },
+      { source: 'preload',     target: 'hooks',        value: W, hint: 'pipelineGetSnapshot → model\nEvent-driven reload' },
+
+      // React state → Presentation
+      { source: 'contexts',    target: 'dashboard',    value: W, hint: 'sourceId, hasMovies/TV/Music' },
+      { source: 'contexts',    target: 'detail',       value: W, hint: 'WishlistContext for button state' },
+      { source: 'hooks',       target: 'sankey',       value: W, hint: 'PipelineModel → chart data' },
+      { source: 'hooks',       target: 'dashboard',    value: W, hint: 'Shared model for both cards' },
+
+      // Direct IPC → Presentation (view-specific queries bypass contexts)
+      { source: 'preload',     target: 'library',      value: W, hint: 'Paginated media items (direct IPC)' },
+      { source: 'preload',     target: 'detail',       value: W, hint: 'getMediaItemById (direct IPC)' },
+    ],
+    columns: ['External\nsources', 'Integration', 'Domain logic', 'Persistence', 'Main process\nIPC', 'Preload\nbridge', 'React\nstate', 'Presentation'],
+  },
+
+  ingestion: {
+    nodes: [
+      { id: 'plex-api',     col: 0, name: 'Plex API',            cat: 'external',    hint: 'Fetches /library/sections/{id}/all\nReturns metadata + Media sub-objects' },
+      { id: 'db-existing',  col: 0, name: 'Existing DB records', cat: 'persistence', hint: 'Current media_items for this library\nFingerprints: container, bitrate, size, codec\nTimestamps: Plex updatedAt stored as updated_at' },
+      { id: 'compare',      col: 1, name: 'Compare + classify',  cat: 'integration', hint: 'For each Plex item:\n1. New? (not in DB by ratingKey)\n2. Changed? (timestamp or fingerprint differs)\n3. Unchanged? (skip)\nIncremental scan: only changed items proceed\nFull scan: all items proceed' },
+      { id: 'normalize',    col: 2, name: 'Normalize',           cat: 'integration', hint: 'PlexProvider.buildMediaItem()\nExtract best version, audio tracks\nResolve TMDB/IMDB IDs from GUIDs\nOnly runs for new/changed items' },
+      { id: 'reconcile',    col: 3, name: 'Reconcile',           cat: 'domain',      hint: 'Detect additions, updates, removals\nSafety: 0-item + 80% threshold guards\nTMDB-based upgrade history transfer\non ratingKey change' },
+      { id: 'persist',      col: 4, name: 'Persist media',       cat: 'persistence', hint: 'Upsert media_items + versions\nPreserve Plex updatedAt\nDelete stale → cascade to scores/wishlist\nBatch mode for bulk writes' },
+      { id: 'score',        col: 5, name: 'Score quality',       cat: 'domain',      hint: 'QualityAnalyzer per item\nSettings hash stored per score\nUpgrade detection: hash match only' },
+      { id: 'score-db',     col: 6, name: 'Store scores',        cat: 'persistence', hint: 'quality_scores with settings_hash\nupgraded_at only on real file change' },
+      // Post-scan: split into independent branches
+      { id: 'completeness-run', col: 7, name: 'Completeness',   cat: 'domain',      hint: 'Series: TMDB episodes (via task queue)\nCollections: TMDB parts\nMusic: MusicBrainz discography\nConditional: only if items changed' },
+      { id: 'wishlist-run', col: 7, name: 'Wishlist check',      cat: 'domain',      hint: 'Auto-complete missing items\nUpgrade: upgraded_at > added_at\nRuns after every scan' },
+      { id: 'notify',       col: 7, name: 'Notify renderer',     cat: 'event',       hint: 'scan:completed → Dashboard\nlibrary:updated → Library browser\nInvalidation signals only' },
+    ],
+    links: [
+      { source: 'plex-api',    target: 'compare',       value: W, hint: 'All Plex items (lightweight metadata)' },
+      { source: 'db-existing', target: 'compare',       value: W, hint: 'DB records for fingerprint comparison' },
+      { source: 'compare',     target: 'normalize',     value: W, hint: 'Only new/changed items proceed' },
+      { source: 'normalize',   target: 'reconcile',     value: W, hint: 'Normalized application models' },
+      { source: 'db-existing', target: 'reconcile',     value: W, hint: 'Existing records for stale detection\nRatingKey history for transfers' },
+      { source: 'reconcile',   target: 'persist',       value: W, hint: 'Additions, updates, deletions' },
+      { source: 'persist',     target: 'score',         value: W, hint: 'Persisted items → quality analysis' },
+      { source: 'score',       target: 'score-db',      value: W, hint: 'Scores + settings hash' },
+      { source: 'score-db',    target: 'completeness-run', value: W, hint: 'Scoring complete → queue completeness\n(via task queue, sequential)' },
+      { source: 'score-db',    target: 'wishlist-run',  value: W, hint: 'Scoring complete → check wishlist' },
+      { source: 'score-db',    target: 'notify',        value: W, hint: 'Emit scan:completed + library:updated' },
+    ],
+    columns: ['Sources', 'Compare', 'Normalize', 'Reconcile', 'Persist', 'Score', 'Store scores', 'Post-scan'],
+  },
+
+  retrieval: {
+    nodes: [
+      { id: 'trigger',      col: 0, name: 'Trigger',             cat: 'ui',          hint: 'Component mount\nEvent-driven reload (debounced)\nUser navigation or action' },
+      { id: 'hook',         col: 1, name: 'Hook / context',      cat: 'state',       hint: 'usePipelineData: single snapshot call\nuseLibraryState: paginated queries\nWishlistContext: cached items\nSome components call preload directly' },
+      { id: 'preload-api',  col: 2, name: 'Preload API',         cat: 'ipc',         hint: 'window.electronAPI.*\nipcRenderer.invoke → ipcMain.handle\nTyped, Zod-validated bindings' },
+      { id: 'handler',      col: 3, name: 'IPC handler',         cat: 'ipc',         hint: 'Some handlers query DB directly\nSome delegate to services\npipeline:getSnapshot runs 11 sync queries' },
+      { id: 'service',      col: 4, name: 'Service layer',       cat: 'domain',      hint: 'Business logic (optional layer)\nNot all queries go through services\ngetDatabase() provides direct access' },
+      { id: 'sqlite',       col: 5, name: 'SQLite',              cat: 'persistence', hint: 'Synchronous reads (better-sqlite3)\nJOINs: media_items + quality_scores\nAll 11 pipeline queries in one snapshot' },
+      { id: 'state-update', col: 6, name: 'State update',        cat: 'state',       hint: 'IPC response → hook setState\nbuildUpgrade() / buildMissing()\nContext updates trigger subscribers' },
+      { id: 'render',       col: 7, name: 'Render',              cat: 'ui',          hint: 'React re-render from state change\nVirtual scrolling, D3 Sankey\nLive audio score (shared formula)\nMay show cached data until refresh' },
+    ],
+    links: [
+      { source: 'trigger',     target: 'hook',         value: W, hint: 'Mount, event, or user action\ntriggers data fetch' },
+      { source: 'hook',        target: 'preload-api',  value: W, hint: 'Request: pipelineGetSnapshot()\nor getMediaItems(), wishlistGetAll()' },
+      { source: 'preload-api', target: 'handler',      value: W, hint: 'Request crosses IPC boundary\nZod validates all inputs' },
+      { source: 'handler',     target: 'service',      value: W, hint: 'Handler delegates to service\n(some handlers skip this layer)' },
+      { source: 'handler',     target: 'sqlite',       value: W, hint: 'Direct DB query\n(some handlers bypass services)' },
+      { source: 'service',     target: 'sqlite',       value: W, hint: 'Service queries database' },
+      { source: 'sqlite',      target: 'state-update', value: W, hint: 'Response returns through IPC\n→ preload → hook setState' },
+      { source: 'state-update', target: 'render',      value: W, hint: 'State change → React re-render\nDerived data: graph models, sorted lists' },
+    ],
+    columns: ['Trigger', 'Hook / context', 'Preload API', 'IPC handler', 'Service', 'SQLite', 'State update', 'Render'],
+  },
+}
 
 // ============================================================================
-// RENDER
+// RENDERING
 // ============================================================================
 const tooltip = document.getElementById('tooltip')
 function showTip(ev, title, body) {
-  tooltip.innerHTML = `<div class="t">${title}</div><div class="d">${body}</div>`
-  tooltip.classList.add('visible')
-  moveTip(ev)
+  const t = document.createElement('div'); t.className = 't'; t.textContent = title
+  const d = document.createElement('div'); d.className = 'd'; d.textContent = body
+  tooltip.innerHTML = ''; tooltip.appendChild(t); tooltip.appendChild(d)
+  tooltip.classList.add('visible'); moveTip(ev)
 }
 function moveTip(ev) {
   let x = ev.clientX + 14, y = ev.clientY + 14
@@ -181,63 +238,91 @@ function moveTip(ev) {
 }
 function hideTip() { tooltip.classList.remove('visible') }
 
-document.getElementById('legend').innerHTML = Object.entries(CAT).map(([, v]) =>
+document.getElementById('legend').innerHTML = Object.entries(CATS).map(([, v]) =>
   `<span class="legend-item"><span class="legend-dot" style="background:${v.color}"></span>${v.label}</span>`
 ).join('')
 
-function draw() {
-  const chartEl = document.getElementById('chart')
-  chartEl.innerHTML = ''
+let activeFlow = 'architecture'
+document.getElementById('tabs').addEventListener('click', e => {
+  const tab = e.target.closest('.tab')
+  if (!tab) return
+  const flow = tab.dataset.flow
+  if (flow === activeFlow) return
+  activeFlow = flow
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.flow === flow))
+  document.querySelectorAll('.flow-section').forEach(s => s.classList.toggle('active', s.id === `flow-${flow}`))
+  setTimeout(() => drawFlow(flow), 50)
+})
+
+function drawFlow(flowName) {
+  const flow = FLOWS[flowName]
+  const chartEl = document.getElementById(`chart-${flowName}`)
+  if (!chartEl || !flow) return
+  if (chartEl.querySelector('svg')) return
 
   if (typeof d3 === 'undefined' || typeof d3.sankey === 'undefined') {
-    chartEl.innerHTML = '<p style="color:#ef4444;padding:24px">D3 or d3-sankey failed to load. Try: <code style="background:#27272a;padding:2px 6px;border-radius:4px">npx serve sandbox/</code></p>'
+    chartEl.textContent = 'D3 failed to load. Run: npx serve sandbox/'
     return
   }
 
-  const sankeyNodes = nodes.map(d => ({ ...d, color: CAT[d.cat].color }))
-  const sankeyLinks = links.map(d => ({ ...d }))
+  const sankeyNodes = flow.nodes.map(d => ({ ...d, color: CATS[d.cat].color }))
+  const sankeyLinks = flow.links.map(d => ({ ...d }))
+  const nCols = flow.columns.length
 
-  const width = Math.max(1200, chartEl.clientWidth)
-  const margin = { top: 30, right: 160, bottom: 20, left: 120 }
+  const width = Math.max(1100, chartEl.clientWidth)
+  const margin = { top: 40, right: 140, bottom: 20, left: 100 }
   const innerWidth = width - margin.left - margin.right
   const colCounts = new Map()
   sankeyNodes.forEach(d => colCounts.set(d.col, (colCounts.get(d.col) || 0) + 1))
   const tallest = d3.max(Array.from(colCounts.values()))
-  const innerHeight = Math.max(500, tallest * 70)
+  const innerHeight = Math.max(350, tallest * 65)
   const height = innerHeight + margin.top + margin.bottom
-  const nodeW = 16, rx = 3
+  const nodeW = 14, rx = 3
 
+  // Run d3-sankey for vertical positioning only
   const layout = d3.sankey()
-    .nodeId(d => d.id).nodeWidth(nodeW).nodePadding(20)
-    .nodeAlign(d3.sankeyLeft)
-    .nodeSort(null).linkSort(null)
+    .nodeId(d => d.id).nodeWidth(nodeW).nodePadding(18)
+    .nodeAlign(d3.sankeyLeft).nodeSort(null).linkSort(null)
     .extent([[0, 0], [innerWidth, innerHeight]])
 
   const graph = layout({ nodes: sankeyNodes, links: sankeyLinks })
 
+  // CRITICAL FIX: Override x-positions to respect declared col values
+  // d3.sankeyLeft ignores our col property — force nodes into correct columns
+  const colWidth = (innerWidth - nodeW) / Math.max(1, nCols - 1)
+  for (const node of graph.nodes) {
+    const targetX = node.col * colWidth
+    node.x0 = targetX
+    node.x1 = targetX + nodeW
+  }
+  // Recompute link paths after repositioning
+  graph.links.forEach(link => {
+    // d3-sankey stores source/target as node references, positions are already updated
+  })
+
   const svg = d3.select(chartEl).append('svg')
-    .attr('viewBox', `0 0 ${width} ${height}`).attr('width', '100%')
-    .style('display', 'block')
+    .attr('viewBox', `0 0 ${width} ${height}`).attr('width', '100%').style('display', 'block')
   const defs = svg.append('defs')
   const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`)
 
   // Column headings
-  const nCols = 7
-  const colNames = ['External APIs', 'Ingestion', 'Business services', 'Database', 'IPC / Events', 'React state', 'UI']
   for (let col = 0; col < nCols; col++) {
-    const x = col * (innerWidth - nodeW) / Math.max(1, nCols - 1)
-    g.append('text')
+    const x = col * colWidth
+    const lines = (flow.columns[col] || '').split('\n')
+    const text = g.append('text')
       .attr('x', col === 0 ? x + nodeW : (col === nCols - 1 ? x : x + nodeW / 2))
-      .attr('y', -10)
+      .attr('y', -20)
       .attr('text-anchor', col === 0 ? 'end' : col === nCols - 1 ? 'start' : 'middle')
       .attr('fill', '#6b7280').attr('font-size', '10px').attr('font-weight', '500')
       .attr('font-family', "'Plus Jakarta Sans', sans-serif")
-      .text(colNames[col])
+    lines.forEach((line, i) => {
+      text.append('tspan').attr('x', text.attr('x')).attr('dy', i === 0 ? 0 : '1.2em').text(line)
+    })
   }
 
   // Gradients
   graph.links.forEach((link, i) => {
-    link.gid = `grad-${i}`
+    link.gid = `grad-${flowName}-${i}`
     const grad = defs.append('linearGradient').attr('id', link.gid)
       .attr('gradientUnits', 'userSpaceOnUse')
       .attr('x1', link.source.x1 + rx).attr('x2', link.target.x0 - rx)
@@ -249,28 +334,21 @@ function draw() {
   const linkSel = g.append('g').attr('fill', 'none')
     .selectAll('path').data(graph.links).join('path')
     .attr('d', d => {
-      const x0 = d.source.x1 + rx, x1 = d.target.x0 - rx
-      const mx = (x0 + x1) / 2
+      const x0 = d.source.x1 + rx, x1 = d.target.x0 - rx, mx = (x0 + x1) / 2
       return `M${x0},${d.y0} C${mx},${d.y0} ${mx},${d.y1} ${x1},${d.y1}`
     })
     .attr('stroke', d => `url(#${d.gid})`)
     .attr('stroke-width', d => Math.max(1.5, d.width))
-    .attr('opacity', 0.45)
-    .style('cursor', 'pointer')
-    .on('mouseover', function (ev, d) {
-      d3.select(this).attr('opacity', 0.85)
-      showTip(ev, `${d.source.name} → ${d.target.name}`, d.hint || '')
-    })
+    .attr('opacity', 0.45).style('cursor', 'pointer')
+    .on('mouseover', function (ev, d) { d3.select(this).attr('opacity', 0.85); showTip(ev, `${d.source.name} → ${d.target.name}`, d.hint || '') })
     .on('mousemove', moveTip)
     .on('mouseout', function () { d3.select(this).attr('opacity', 0.45); hideTip() })
 
   // Link draw animation
   linkSel.each(function () {
     const len = this.getTotalLength()
-    d3.select(this)
-      .attr('stroke-dasharray', len)
-      .attr('stroke-dashoffset', len)
-      .transition().duration(800).delay((_, i) => i * 20)
+    d3.select(this).attr('stroke-dasharray', len).attr('stroke-dashoffset', len)
+      .transition().duration(700).delay((_, i) => i * 25)
       .ease(t => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3) / 2)
       .attr('stroke-dashoffset', 0)
       .on('end', function () { d3.select(this).attr('stroke-dasharray', null) })
@@ -291,36 +369,35 @@ function draw() {
     .on('mousemove', moveTip)
     .on('mouseout', function () { linkSel.attr('opacity', 0.45); hideTip() })
 
-  nodeSel.append('rect')
-    .attr('x', d => d.x0).attr('y', drawnY)
-    .attr('width', nodeW).attr('height', drawnH)
-    .attr('rx', rx).attr('fill', d => d.color)
-
-  nodeSel.append('rect')
-    .attr('x', d => d.x0 - 4).attr('y', d => Math.min(drawnY(d), (d.y0+d.y1)/2 - 10))
+  nodeSel.append('rect').attr('x', d => d.x0).attr('y', drawnY)
+    .attr('width', nodeW).attr('height', drawnH).attr('rx', rx).attr('fill', d => d.color)
+  nodeSel.append('rect').attr('x', d => d.x0 - 4).attr('y', d => Math.min(drawnY(d), (d.y0+d.y1)/2 - 10))
     .attr('width', nodeW + 8).attr('height', d => Math.max(drawnH(d), 20)).attr('fill', 'transparent')
 
   // Labels
   const labelOff = 8
-  const above = d => d.col > 0 && d.col < nCols - 1 && d.sourceLinks.length > 0
+  const above = d => d.sourceLinks.length > 0 && d.targetLinks.length > 0 && d.col > 0 && d.col < nCols - 1
   const labelX = d => d.col === 0 ? d.x0 - labelOff : above(d) ? d.x0 : d.x1 + labelOff
-
   nodeSel.append('text')
     .attr('x', labelX)
     .attr('y', d => above(d) ? drawnY(d) - 5 : (d.y0 + d.y1) / 2)
     .attr('dy', d => above(d) ? '-0.3em' : '0.35em')
     .attr('text-anchor', d => d.col === 0 ? 'end' : 'start')
-    .attr('font-size', '11px')
-    .attr('font-family', "'Plus Jakarta Sans', sans-serif")
+    .attr('font-size', '11px').attr('font-family', "'Plus Jakarta Sans', sans-serif")
     .style('paint-order', 'stroke').attr('stroke', halo).attr('stroke-width', 4).attr('stroke-linejoin', 'round')
-    .attr('fill', '#f3f4f6').attr('font-weight', '500')
-    .text(d => d.name)
+    .attr('fill', '#f3f4f6').attr('font-weight', '500').text(d => d.name)
 }
 
-try { draw() } catch (e) {
-  document.getElementById('chart').innerHTML = '<p style="color:#ef4444;padding:24px">Error: ' + e.message + '<br><pre style="color:#9ca3af;font-size:11px;margin-top:8px">' + e.stack + '</pre></p>'
+try { drawFlow('architecture') } catch (e) {
+  document.getElementById('chart-architecture').textContent = 'Error: ' + e.message
 }
-window.addEventListener('resize', () => { clearTimeout(window._rt); window._rt = setTimeout(draw, 200) })
+window.addEventListener('resize', () => {
+  clearTimeout(window._rt)
+  window._rt = setTimeout(() => {
+    Object.keys(FLOWS).forEach(f => { const el = document.getElementById(`chart-${f}`); if (el) el.innerHTML = '' })
+    drawFlow(activeFlow)
+  }, 200)
+})
 </script>
 </body>
 </html>
