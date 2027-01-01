@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.5.2](https://github.com/bbidwell85/Totality/compare/v0.5.1...v0.5.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* Sankey chart crash in production — d3-transition tree-shaken ([0092396](https://github.com/bbidwell85/Totality/commit/0092396f8933fd798a95b4559613df0f59610d6b))
+
 ### [0.5.1](https://github.com/bbidwell85/Totality/compare/v0.4.6...v0.5.1) (2027-01-01)
 
 
