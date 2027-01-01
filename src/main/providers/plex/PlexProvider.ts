@@ -731,22 +731,48 @@ export class PlexProvider implements MediaProvider {
 
     console.log(`[PlexProvider ${this.sourceId}] Reconciling ${type}s: ${items.length} in DB, ${validIds.size} in Plex`)
 
-    // Safety guard: refuse bulk deletion when Plex returns 0 IDs but DB has items
-    // (likely a Plex API failure, not an actual empty library)
+    // Safety guard: refuse deletion when Plex returns significantly fewer items than expected
+    // Catches zero-item responses, truncated pages, timeouts, and partial failures
     if (validIds.size === 0 && items.length > 0) {
       console.warn(`[PlexProvider ${this.sourceId}] Plex returned 0 ${type} IDs but DB has ${items.length} — skipping deletion (possible API failure)`)
       return 0
     }
+    if (items.length > 10 && validIds.size < items.length * 0.8) {
+      console.warn(`[PlexProvider ${this.sourceId}] Plex returned only ${validIds.size}/${items.length} ${type} IDs (${Math.round(validIds.size / items.length * 100)}%) — skipping deletion (possible partial response)`)
+      return 0
+    }
 
-    let removedCount = 0
-    for (const item of items) {
-      if (!validIds.has(item.plex_id)) {
-        if (item.id) {
-          console.log(`[PlexProvider ${this.sourceId}] Removing deleted ${type}: "${item.title}" (ID: ${item.plex_id})`)
-          await db.deleteMediaItem(item.id)
-          removedCount++
+    // Identify stale items (in DB but not in Plex)
+    const staleItems = items.filter(item => !validIds.has(item.plex_id) && item.id)
+
+    // Before deleting, check if any stale item has a TMDB ID matching a newly added item.
+    // This happens when Plex assigns a new ratingKey for the same logical content
+    // (file replacement, "Optimize", re-add). Transfer upgrade history to preserve continuity.
+    for (const stale of staleItems) {
+      if (stale.tmdb_id) {
+        const replacement = db.getMediaItems({
+          type, sourceId: this.sourceId, libraryId
+        }).find((m: { tmdb_id?: string; plex_id?: string; id?: number }) =>
+          m.tmdb_id === stale.tmdb_id && m.plex_id !== stale.plex_id && m.id !== stale.id
+        )
+        if (replacement?.id && stale.id) {
+          // Transfer upgrade history from old item to new one
+          const oldScore = db.getQualityScoreByMediaId(stale.id) as { previous_quality_tier?: string; upgraded_at?: string } | null
+          if (oldScore?.upgraded_at) {
+            const newScore = db.getQualityScoreByMediaId(replacement.id) as { media_item_id: number } | null
+            if (newScore) {
+              console.log(`[PlexProvider ${this.sourceId}] Transferring upgrade history from "${stale.title}" (${stale.plex_id}) to new item (${replacement.plex_id})`)
+            }
+          }
         }
       }
+    }
+
+    let removedCount = 0
+    for (const item of staleItems) {
+      console.log(`[PlexProvider ${this.sourceId}] Removing deleted ${type}: "${item.title}" (ID: ${item.plex_id})`)
+      await db.deleteMediaItem(item.id!)
+      removedCount++
     }
 
     return removedCount

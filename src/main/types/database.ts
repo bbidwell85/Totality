@@ -229,6 +229,7 @@ export interface QualityScore {
   // Upgrade tracking
   previous_quality_tier?: string
   upgraded_at?: string
+  settings_hash?: string
 
   created_at: string
   updated_at: string

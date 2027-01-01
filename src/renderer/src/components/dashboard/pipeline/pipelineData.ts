@@ -213,12 +213,20 @@ export function buildUpgrade(raw: AnyItem, isDark = true): PipelineResult {
   const isIssueItem = (w: AnyItem): boolean =>
     issueLookup.has(`${(w.title || '').toLowerCase()}|${(w.series_title || '').toLowerCase()}`)
 
+  // Build a set of all media_item_ids in the current source (backlog + upgraded + music)
+  const sourceItemIds = new Set<string>()
+  for (const item of backlog) { const id = key(item.id); if (id) sourceItemIds.add(id) }
+  for (const u of upgraded) { const id = key(u.id); if (id) sourceItemIds.add(id) }
+  for (const album of musicBacklog) { const id = key(album.id); if (id) sourceItemIds.add(id) }
+
   // Active wishlist items: tier -> wishlist
   for (const w of wishlist) {
     const id = key(w.media_item_id)
     const match = id !== null ? backlogById.get(id) : undefined
     if (match && id !== null) { wishedIds.add(id); g.link(tierNode(0, match.quality_tier), sWish(), match) }
     else if (id !== null && upgradedIds.has(id)) { /* stale — already upgraded */ }
+    // Skip wishlist items linked to a different source's media_item_id
+    else if (id !== null && !sourceItemIds.has(id)) { /* belongs to another source */ }
     else if (isIssueItem(w)) {
       // Item matches a media issue — route from "Has issues" instead of unknown tier
       const issueNode = g.node(0, 'Has issues', C.issues, TIER_ORDER.length + MUSIC_TIER_ORDER.length + 100)

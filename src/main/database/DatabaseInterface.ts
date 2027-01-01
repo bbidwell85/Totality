@@ -234,7 +234,7 @@ export interface DatabaseServiceInterface {
   getWishlistCountsByReason(): Record<string, number>
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   getActiveWishlistItems(): any[]
-  wishlistItemExists(tmdbId?: string, musicbrainzId?: string, mediaItemId?: number, seasonNumber?: number | null): boolean
+  wishlistItemExists(tmdbId?: string, musicbrainzId?: string, mediaItemId?: number, seasonNumber?: number | null, episodeNumber?: number | null): boolean
 
   // --- Notifications ---
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

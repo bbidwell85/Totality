@@ -297,10 +297,11 @@ export class WishlistCompletionService {
         const score = qualityScores.get(item.media_item_id!)
         if (!score) continue
 
-        // Only auto-complete if a real file change was detected (upgraded_at set)
-        // AND the quality actually improved. Score-only changes from formula
-        // recalculations should not trigger completion.
-        if (score.upgraded_at && this.isVideoQualityImproved(item, score.quality_tier, score.tier_quality)) {
+        // Only auto-complete if a real file change was detected AFTER the item
+        // was added to the wishlist. Without the timestamp comparison, an old
+        // upgrade (months ago) would instantly complete a newly added item.
+        if (score.upgraded_at && score.upgraded_at > (item.added_at || '') &&
+            this.isVideoQualityImproved(item, score.quality_tier, score.tier_quality)) {
           completed.push({
             id: item.id!,
             title: item.title,

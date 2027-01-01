@@ -308,6 +308,7 @@ export class BetterSQLiteService {
       // Quality upgrade tracking
       'ALTER TABLE quality_scores ADD COLUMN previous_quality_tier TEXT',
       'ALTER TABLE quality_scores ADD COLUMN upgraded_at TEXT',
+      'ALTER TABLE quality_scores ADD COLUMN settings_hash TEXT',
       // Music quality upgrade tracking
       'ALTER TABLE music_quality_scores ADD COLUMN previous_quality_tier TEXT',
       'ALTER TABLE music_quality_scores ADD COLUMN upgraded_at TEXT',
@@ -2654,26 +2655,35 @@ export class BetterSQLiteService {
 
     // Check existing tier to detect upgrades (tier changes and within-tier level improvements)
     const existing = this.db.prepare(
-      'SELECT quality_tier, tier_quality, previous_quality_tier, upgraded_at FROM quality_scores WHERE media_item_id = ?'
-    ).get(score.media_item_id) as { quality_tier: string; tier_quality: string | null; previous_quality_tier: string | null; upgraded_at: string | null } | undefined
+      'SELECT quality_tier, tier_quality, previous_quality_tier, upgraded_at, settings_hash FROM quality_scores WHERE media_item_id = ?'
+    ).get(score.media_item_id) as { quality_tier: string; tier_quality: string | null; previous_quality_tier: string | null; upgraded_at: string | null; settings_hash: string | null } | undefined
 
     let prevTier: string | null = null
     let upgradedAt: string | null = null
+    const settingsHash = (score as { settings_hash?: string }).settings_hash || null
 
     if (existing) {
+      // If scoring settings changed (thresholds, multipliers, weights), score differences
+      // are from the formula, not a file change. Suppress upgrade detection.
+      const settingsChanged = settingsHash && existing.settings_hash && settingsHash !== existing.settings_hash
+
       const oldRank = BetterSQLiteService.TIER_RANK[existing.quality_tier] ?? 0
       const newRank = BetterSQLiteService.TIER_RANK[score.quality_tier] ?? 0
-      if (newRank > oldRank) {
+      if (newRank > oldRank && !settingsChanged) {
         // Tier improved (e.g., 720p → 1080p) — record the upgrade
         prevTier = existing.quality_tier
         upgradedAt = new Date().toISOString()
+      } else if (newRank > oldRank && settingsChanged) {
+        // Tier changed due to settings — don't record as upgrade
+        prevTier = existing.previous_quality_tier
+        upgradedAt = existing.upgraded_at
       } else if (newRank === oldRank && existing.tier_quality && score.tier_quality) {
         // Same tier — check for within-tier level change
         const levelRank: Record<string, number> = { LOW: 0, MEDIUM: 1, HIGH: 2 }
         const oldLevel = levelRank[existing.tier_quality] ?? 0
         const newLevel = levelRank[score.tier_quality] ?? 0
-        if (newLevel > oldLevel) {
-          // Level improved (e.g., LOW → HIGH)
+        if (newLevel > oldLevel && !settingsChanged) {
+          // Level improved (e.g., LOW → HIGH) — real file change
           prevTier = existing.quality_tier
           upgradedAt = new Date().toISOString()
         } else if (newLevel < oldLevel) {
@@ -2702,9 +2712,9 @@ export class BetterSQLiteService {
         bitrate_tier_score, audio_tier_score, overall_score,
         resolution_score, bitrate_score, audio_score,
         is_low_quality, needs_upgrade, issues,
-        previous_quality_tier, upgraded_at,
+        previous_quality_tier, upgraded_at, settings_hash,
         created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
       ON CONFLICT(media_item_id) DO UPDATE SET
         quality_tier = excluded.quality_tier,
         tier_quality = excluded.tier_quality,
@@ -2720,6 +2730,7 @@ export class BetterSQLiteService {
         issues = excluded.issues,
         previous_quality_tier = excluded.previous_quality_tier,
         upgraded_at = excluded.upgraded_at,
+        settings_hash = excluded.settings_hash,
         updated_at = datetime('now')
     `)
 
@@ -2739,6 +2750,7 @@ export class BetterSQLiteService {
       score.issues,
       prevTier,
       upgradedAt,
+      settingsHash,
     )
   }
 
@@ -5251,7 +5263,7 @@ WHERE m.type = 'episode' AND m.series_title = ?`
     if (!this.db) throw new Error('Database not initialized')
 
     // Skip if already exists (same logic as addWishlistItemsBulk)
-    if (item.tmdb_id && this.wishlistItemExists(item.tmdb_id, undefined, undefined, item.season_number)) return -1
+    if (item.tmdb_id && this.wishlistItemExists(item.tmdb_id, undefined, undefined, item.season_number, item.episode_number)) return -1
     if (item.musicbrainz_id && this.wishlistItemExists(undefined, item.musicbrainz_id)) return -1
     if (item.media_item_id && this.wishlistItemExists(undefined, undefined, item.media_item_id)) return -1
 
@@ -5325,7 +5337,7 @@ WHERE m.type = 'episode' AND m.series_title = ?`
     const insertMany = this.db.transaction((items: Partial<WishlistItem>[]) => {
       for (const item of items) {
         // If already exists, update poster if missing then skip insert
-        if (item.tmdb_id && this.wishlistItemExists(item.tmdb_id, undefined, undefined, item.season_number)) {
+        if (item.tmdb_id && this.wishlistItemExists(item.tmdb_id, undefined, undefined, item.season_number, item.episode_number)) {
           if (item.poster_url) updatePosterStmt.run(item.poster_url, item.tmdb_id)
           continue
         }
@@ -5491,25 +5503,33 @@ WHERE m.type = 'episode' AND m.series_title = ?`
   /**
    * Check if wishlist item exists
    */
-  wishlistItemExists(tmdbId?: string, musicbrainzId?: string, mediaItemId?: number, seasonNumber?: number | null): boolean {
+  wishlistItemExists(tmdbId?: string, musicbrainzId?: string, mediaItemId?: number, seasonNumber?: number | null, episodeNumber?: number | null): boolean {
     if (!this.db) throw new Error('Database not initialized')
 
+    // Only check active items — completed items should not block re-adding
+    const activeFilter = " AND status = 'active'"
+
     if (mediaItemId) {
-      const stmt = this.db.prepare('SELECT 1 FROM wishlist_items WHERE media_item_id = ?')
+      const stmt = this.db.prepare('SELECT 1 FROM wishlist_items WHERE media_item_id = ?' + activeFilter)
       return !!stmt.get(mediaItemId)
     }
     if (tmdbId) {
-      // For TV seasons/episodes, the same tmdb_id (show ID) is shared across seasons —
-      // include season_number in the check to allow multiple seasons on the wishlist
+      // TV episodes: match by show tmdb_id + season + episode
+      if (seasonNumber != null && episodeNumber != null) {
+        const stmt = this.db.prepare('SELECT 1 FROM wishlist_items WHERE tmdb_id = ? AND season_number = ? AND episode_number = ?' + activeFilter)
+        return !!stmt.get(tmdbId, seasonNumber, episodeNumber)
+      }
+      // TV seasons: match by show tmdb_id + season (no episode)
       if (seasonNumber != null) {
-        const stmt = this.db.prepare('SELECT 1 FROM wishlist_items WHERE tmdb_id = ? AND season_number = ?')
+        const stmt = this.db.prepare('SELECT 1 FROM wishlist_items WHERE tmdb_id = ? AND season_number = ? AND episode_number IS NULL' + activeFilter)
         return !!stmt.get(tmdbId, seasonNumber)
       }
-      const stmt = this.db.prepare('SELECT 1 FROM wishlist_items WHERE tmdb_id = ? AND season_number IS NULL')
+      // Movies: match by tmdb_id with no season
+      const stmt = this.db.prepare('SELECT 1 FROM wishlist_items WHERE tmdb_id = ? AND season_number IS NULL' + activeFilter)
       return !!stmt.get(tmdbId)
     }
     if (musicbrainzId) {
-      const stmt = this.db.prepare('SELECT 1 FROM wishlist_items WHERE musicbrainz_id = ?')
+      const stmt = this.db.prepare('SELECT 1 FROM wishlist_items WHERE musicbrainz_id = ?' + activeFilter)
       return !!stmt.get(musicbrainzId)
     }
 

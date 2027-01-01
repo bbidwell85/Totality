@@ -200,6 +200,7 @@ CREATE TABLE IF NOT EXISTS quality_scores (
   -- Upgrade tracking
   previous_quality_tier TEXT,
   upgraded_at TEXT,
+  settings_hash TEXT,  -- hash of scoring settings when score was computed
 
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),

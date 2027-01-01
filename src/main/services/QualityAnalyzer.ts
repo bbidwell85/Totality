@@ -488,9 +488,29 @@ export class QualityAnalyzer {
       is_low_quality: isLowQuality,
       needs_upgrade: needsUpgrade,
       issues: JSON.stringify(issues),
+      settings_hash: this.getSettingsHash(),
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }
+  }
+
+  /**
+   * Compute a hash of current scoring settings (thresholds, multipliers, weights).
+   * Used to distinguish score changes from formula updates vs real file changes.
+   */
+  private getSettingsHash(): string {
+    const data = JSON.stringify({
+      v: this.videoThresholds,
+      a: this.audioThresholds,
+      w: this.videoWeight,
+      c: this.codecEfficiency,
+    })
+    // Simple hash — not cryptographic, just needs to be deterministic
+    let h = 0
+    for (let i = 0; i < data.length; i++) {
+      h = ((h << 5) - h + data.charCodeAt(i)) | 0
+    }
+    return h.toString(36)
   }
 
   /**
