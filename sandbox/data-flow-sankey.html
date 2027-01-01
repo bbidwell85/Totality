@@ -82,14 +82,14 @@ const nodes = [
   { id: 'db-settings',     col: 3, name: 'settings + config', cat: 'database', hint: 'Key-value settings, media_sources, library_scans\nexclusions, notifications, task_queue, quality_snapshots\nscoring_baseline_v1: one-time upgrade tracking reset' },
 
   // Col 4: IPC + Events
-  { id: 'ipc-handlers',    col: 4, name: 'IPC handlers',     cat: 'ipc', hint: 'src/main/ipc/*.ts — Zod-validated inputs\nAll Plex auth handlers validated (PositiveInt, NonEmptyString)\nChannels: sources, database, quality, music, series,\ncollections, wishlist, monitoring, taskQueue, logging' },
+  { id: 'ipc-handlers',    col: 4, name: 'IPC handlers',     cat: 'ipc', hint: 'src/main/ipc/*.ts — Zod-validated inputs\nAll Plex auth handlers validated (PositiveInt, NonEmptyString)\nChannels: sources, database, quality, music, series,\ncollections, wishlist, monitoring, taskQueue, logging\npipeline:getSnapshot — consistent 11-query snapshot' },
   { id: 'events',          col: 4, name: 'IPC events',       cat: 'event', hint: 'library:updated, wishlist-changed, scan:completed\nsettings:changed, notifications:new, taskQueue:updated\nDebounced in renderer (300-500ms)' },
 
   // Col 5: React contexts + hooks
   { id: 'ctx-source',      col: 5, name: 'SourceContext',    cat: 'context', hint: 'Source CRUD, scan progress, provider auth flows\nTracks per-source library types (hasMovies/hasTV/hasMusic)' },
   { id: 'ctx-wishlist',    col: 5, name: 'WishlistContext',  cat: 'context', hint: 'Wishlist state: items, counts, filters\naddItem, removeItem, markCompleted, checkExists' },
   { id: 'ctx-theme',       col: 5, name: 'ThemeContext',     cat: 'context', hint: '14 themes, dark/light/system modes\neffectiveIsDark drives chart colors' },
-  { id: 'hook-pipeline',   col: 5, name: 'usePipelineData',  cat: 'context', hint: 'Shared hook — loads 11 data sources once\nReloads on wishlist-changed, library:updated, scan:completed\nBuilds upgrade + missing pipeline models\nFilters wishlist by sourceItemIds (source scoping)' },
+  { id: 'hook-pipeline',   col: 5, name: 'usePipelineData',  cat: 'context', hint: 'Single pipeline:getSnapshot IPC call\nAll 11 queries run synchronously — consistent snapshot\nReloads on wishlist-changed, library:updated, scan:completed\nFilters wishlist by sourceItemIds (source scoping)' },
 
   // Col 6: UI components
   { id: 'ui-dashboard',    col: 6, name: 'Dashboard',        cat: 'ui', hint: 'Two bento cards (Quality upgrades + Missing content)\nUpgrade + completeness lists with virtual scrolling\n~25 parallel IPC calls across 3 tiers' },
@@ -146,7 +146,7 @@ const links = [
   { source: 'events',           target: 'hook-pipeline',     value: 5,  hint: 'library:updated, wishlist-changed → reload pipeline' },
   { source: 'events',           target: 'ctx-wishlist',      value: 3,  hint: 'wishlist:changed → refresh items' },
   { source: 'ipc-handlers',     target: 'ctx-theme',         value: 2,  hint: 'Theme settings, effectiveIsDark' },
-  { source: 'ipc-handlers',     target: 'hook-pipeline',     value: 8,  hint: '11 parallel IPC calls, source-scoped wishlist filtering' },
+  { source: 'ipc-handlers',     target: 'hook-pipeline',     value: 8,  hint: 'Single pipeline:getSnapshot call\n11 queries run synchronously — guaranteed consistent snapshot' },
 
   // Contexts → UI
   { source: 'ctx-source',       target: 'ui-dashboard',      value: 5,  hint: 'activeSourceId, hasMovies/TV/Music' },
