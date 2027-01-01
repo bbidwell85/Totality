@@ -1,8 +1,7 @@
-// Shared hook for loading pipeline data — used by Dashboard to avoid duplicate IPC calls
+// Shared hook for loading pipeline data — uses a single IPC call for consistent snapshot
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTheme } from '../../../contexts/ThemeContext'
-import { UPGRADE_WINDOW_DAYS } from './pipelineConstants'
 import { arr, parseList, tmdbPoster, buildUpgrade, buildMissing } from './pipelineData'
 import type { AnyItem, PipelineResult } from './pipelineData'
 
@@ -23,25 +22,12 @@ export function usePipelineData(sourceId?: string) {
     setLoading(true)
     setError(null)
     try {
-      const [upgradeMovies, upgradeTv, upgradeWishlist, upgraded,
-        musicUpgrades, musicUpgraded,
-        missingWishlistActive, missingWishlistCompleted,
-        collIncomplete, serIncomplete, mediaIssuesData] = await Promise.all([
-        window.electronAPI.getMediaItems({ needsUpgrade: true, type: 'movie', sourceId }),
-        window.electronAPI.getMediaItems({ needsUpgrade: true, type: 'episode', sourceId }),
-        window.electronAPI.wishlistGetAll({ reason: 'upgrade', status: 'active' }),
-        window.electronAPI.getRecentlyUpgraded(UPGRADE_WINDOW_DAYS, sourceId),
-        window.electronAPI.musicGetAlbumsNeedingUpgrade(undefined, sourceId),
-        window.electronAPI.musicGetRecentlyUpgradedMusic(UPGRADE_WINDOW_DAYS, sourceId),
-        window.electronAPI.wishlistGetAll({ reason: 'missing', status: 'active' }),
-        window.electronAPI.wishlistGetAll({ reason: 'missing', status: 'completed' }),
-        window.electronAPI.collectionsGetIncomplete(sourceId),
-        window.electronAPI.seriesGetIncomplete(sourceId),
-        window.electronAPI.getMediaIssues(sourceId),
-      ])
+      // Single IPC call — all 11 queries run synchronously in the main process
+      // for a guaranteed consistent snapshot (no interleaving with scans/mutations)
+      const snapshot = await window.electronAPI.pipelineGetSnapshot(sourceId)
       if (request !== requestRef.current) return
 
-      const missingCollectionItems = arr(collIncomplete).flatMap(c =>
+      const missingCollectionItems = arr(snapshot.collIncomplete).flatMap((c: AnyItem) =>
         parseList(c.missing_movies).map(m => ({
           id: `col_${m.tmdb_id}`,
           tmdb_id: m.tmdb_id,
@@ -52,7 +38,7 @@ export function usePipelineData(sourceId?: string) {
           type: 'movie',
           source: 'collection',
         })))
-      const missingSeriesItems = arr(serIncomplete).flatMap(s =>
+      const missingSeriesItems = arr(snapshot.serIncomplete).flatMap((s: AnyItem) =>
         parseList(s.missing_episodes).map(e => ({
           id: `ser_${s.series_title}_S${e.season_number}E${e.episode_number}`,
           title: e.title || `S${e.season_number}E${e.episode_number}`,
@@ -66,13 +52,16 @@ export function usePipelineData(sourceId?: string) {
         })))
 
       setRawData({
-        upgrades: [...arr(upgradeMovies), ...arr(upgradeTv)],
-        upgradeWishlist, upgraded,
-        musicUpgrades: arr(musicUpgrades),
-        musicUpgraded: arr(musicUpgraded),
-        mediaIssues: arr(mediaIssuesData),
-        missingWishlistActive, missingWishlistCompleted,
-        missingCollectionItems, missingSeriesItems,
+        upgrades: arr(snapshot.upgrades),
+        upgradeWishlist: arr(snapshot.upgradeWishlist),
+        upgraded: arr(snapshot.upgraded),
+        musicUpgrades: arr(snapshot.musicUpgrades),
+        musicUpgraded: arr(snapshot.musicUpgraded),
+        mediaIssues: arr(snapshot.mediaIssues),
+        missingWishlistActive: arr(snapshot.missingWishlistActive),
+        missingWishlistCompleted: arr(snapshot.missingWishlistCompleted),
+        missingCollectionItems,
+        missingSeriesItems,
         collectionGaps: missingCollectionItems.length,
         seriesGaps: missingSeriesItems.length,
       })

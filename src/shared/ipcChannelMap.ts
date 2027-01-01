@@ -52,6 +52,7 @@ export const RPC_CHANNEL_MAP: Record<string, string> = {
   qualityGetSnapshots: 'quality:getSnapshots',
   qualityGetRecommendedFormat: 'quality:getRecommendedFormat',
   qualityExportSankeyData: 'quality:exportSankeyData',
+  pipelineGetSnapshot: 'pipeline:getSnapshot',
 
   // Database - Media Items
   getMediaItems: 'db:getMediaItems',

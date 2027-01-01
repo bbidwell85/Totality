@@ -130,6 +130,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   qualityGetSnapshots: (sourceId?: string, snapshotType?: string) =>
     ipcRenderer.invoke('quality:getSnapshots', sourceId, snapshotType),
   qualityExportSankeyData: () => ipcRenderer.invoke('quality:exportSankeyData'),
+  pipelineGetSnapshot: (sourceId?: string) => ipcRenderer.invoke('pipeline:getSnapshot', sourceId),
   qualityGetRecommendedFormat: (mediaItemId: number) =>
     ipcRenderer.invoke('quality:getRecommendedFormat', mediaItemId),
   onQualityAnalysisProgress: (callback: (progress: unknown) => void) => {
@@ -752,6 +753,8 @@ export interface ElectronAPI {
     total_items: number; average_score: number; created_at: string
   }>>
   qualityGetRecommendedFormat: (mediaItemId: number) => Promise<string>
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  pipelineGetSnapshot: (sourceId?: string) => Promise<Record<string, any>>
   onQualityAnalysisProgress: (callback: (progress: unknown) => void) => () => void
 
   // Database - Media Items

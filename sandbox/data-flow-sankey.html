@@ -32,7 +32,7 @@
 <body>
 
 <h1>Totality data flow</h1>
-<p class="sub">How data enters, is processed, stored, and displayed across the application</p>
+<p class="sub">How data enters, is processed, stored, and displayed across the application (Plex-only release)</p>
 
 <div class="legend" id="legend"></div>
 <div class="chart" id="chart"></div>
@@ -41,9 +41,6 @@
 <script src="https://unpkg.com/d3@7.9.0/dist/d3.min.js"></script>
 <script src="https://unpkg.com/d3-sankey@0.12.3/dist/d3-sankey.min.js"></script>
 <script>
-// ============================================================================
-// COLORS BY CATEGORY
-// ============================================================================
 const CAT = {
   external:  { color: 'hsl(38 80% 58%)',  label: 'External APIs' },
   provider:  { color: 'hsl(190 60% 55%)', label: 'Provider layer' },
@@ -55,77 +52,71 @@ const CAT = {
   event:     { color: 'hsl(325 45% 60%)', label: 'Events' },
 }
 
-// ============================================================================
-// NODES — ordered by column (data flow direction: left → right)
-// ============================================================================
 const nodes = [
   // Col 0: External data sources
-  { id: 'plex-api',       col: 0, name: 'Plex API',        cat: 'external', hint: 'OAuth auth, library metadata, media streams, poster art\nEndpoints: /library/sections, /library/metadata' },
+  { id: 'plex-api',       col: 0, name: 'Plex API',        cat: 'external', hint: 'OAuth auth, library metadata, media streams, poster art\nEndpoints: /library/sections, /library/metadata\nupdatedAt timestamps for incremental change detection' },
   { id: 'tmdb-api',       col: 0, name: 'TMDB API',        cat: 'external', hint: 'Movie/TV metadata, collections, series episodes, person filmography\n40 req/s rate limit, 24hr in-memory cache' },
   { id: 'musicbrainz-api',col: 0, name: 'MusicBrainz API', cat: 'external', hint: 'Artist discography, album metadata, release groups\n1 req/s strict rate limit' },
   { id: 'trakt-api',      col: 0, name: 'Trakt API',       cat: 'external', hint: 'Watchlist import (optional)\nTwo-step: fetch → preview → user selects → add' },
 
   // Col 1: Provider / ingestion layer
-  { id: 'plex-provider',  col: 1, name: 'Plex Provider',   cat: 'provider', hint: 'PlexProvider.ts — scan, incremental detect, music scan\nCompares updatedAt timestamps for change detection\nExtracts: resolution, bitrate, codec, HDR, audio tracks' },
-  { id: 'scan-reconcile', col: 1, name: 'Scan reconciliation', cat: 'provider', hint: 'Stale item removal (safety guard: refuses if API returns 0)\nOrphan cleanup, deletion cascade\nBatch mode for bulk writes' },
+  { id: 'plex-provider',  col: 1, name: 'Plex Provider',   cat: 'provider', hint: 'PlexProvider.ts — scan, incremental detect, music scan\nCompares Plex updatedAt against DB-stored Plex timestamps\nExtracts: resolution, bitrate, codec, HDR, audio tracks\nTransfers upgrade history on ratingKey change (TMDB match)' },
+  { id: 'scan-reconcile', col: 1, name: 'Scan reconciliation', cat: 'provider', hint: 'Stale item removal with safety guards:\n• Zero-item guard (refuses if API returns 0)\n• 80% threshold guard (refuses partial responses)\nOrphan cleanup, deletion cascade to scores/wishlist' },
 
   // Col 2: Business services
-  { id: 'quality-analyzer',col: 2, name: 'Quality Analyzer', cat: 'service', hint: 'QualityAnalyzer.ts — scores every media item 0-100\nResolution tier → bitrate vs thresholds → codec multiplier\nAudio: channel normalization, lossless detection\nShared formula: src/shared/audioScoring.ts' },
-  { id: 'series-complete', col: 2, name: 'Series completeness', cat: 'service', hint: 'SeriesCompletenessService.ts\nCompares owned episodes vs TMDB season data\nEnforces total = owned + missing invariant' },
-  { id: 'collection-complete', col: 2, name: 'Collection completeness', cat: 'service', hint: 'MovieCollectionService.ts\nCompares owned movies vs TMDB collection parts\nTheatrical lag filtering, dedup by TMDB ID' },
+  { id: 'quality-analyzer',col: 2, name: 'Quality Analyzer', cat: 'service', hint: 'QualityAnalyzer.ts — scores every media item 0-100\nResolution tier → bitrate vs thresholds → codec multiplier\nAudio: shared formula (src/shared/audioScoring.ts)\nStores settings_hash per score for upgrade detection\nOnly sets upgraded_at when settings hash matches (real file change)' },
+  { id: 'series-complete', col: 2, name: 'Series completeness', cat: 'service', hint: 'SeriesCompletenessService.ts\nCompares owned episodes vs TMDB season data\nDerives owned = total - missing (invariant enforcement)' },
+  { id: 'collection-complete', col: 2, name: 'Collection completeness', cat: 'service', hint: 'MovieCollectionService.ts\nCompares owned movies vs TMDB collection parts\nTheatrical lag filtering, dedup by TMDB ID\nSkips storage on TMDB fetch failure (no misleading 100%)' },
   { id: 'music-complete',  col: 2, name: 'Music completeness', cat: 'service', hint: 'MusicBrainzService.ts + MusicQualityAnalyzer.ts\nArtist discography, album completeness\nTiers: Hi-Res > Lossless > High Lossy > Medium > Low' },
-  { id: 'wishlist-service', col: 2, name: 'Wishlist completion', cat: 'service', hint: 'WishlistCompletionService.ts\nAuto-completes missing items when acquired\nAuto-completes upgrades when file replaced (requires upgraded_at)' },
-  { id: 'live-monitoring', col: 2, name: 'Live monitoring',  cat: 'service', hint: 'LiveMonitoringService.ts\nPolls Plex at configurable intervals\nCompares all items updatedAt vs DB timestamps\nPer-source overlap guard, pause during manual scans' },
-  { id: 'task-queue',      col: 2, name: 'Task queue',       cat: 'service', hint: 'TaskQueueService.ts\nSerialized background tasks: scan, completeness, quality\nDedup by type+source+library, max depth 50\nPause/resume/cancel, notification on completion' },
+  { id: 'wishlist-service', col: 2, name: 'Wishlist completion', cat: 'service', hint: 'WishlistCompletionService.ts\nAuto-completes missing items when acquired\nUpgrade completion requires:\n• upgraded_at > item.added_at (no old upgrades)\n• isVideoQualityImproved (real improvement)\nSeason completion: checks specific season, not whole series\nDuplicate check: tmdb_id + season + episode, active only' },
+  { id: 'live-monitoring', col: 2, name: 'Live monitoring',  cat: 'service', hint: 'LiveMonitoringService.ts\nPolls Plex at configurable intervals\nCompares all items updatedAt vs DB Plex timestamps\nPer-source overlap guard, pause during manual scans\nNotifications only for new issues (not repeated)' },
+  { id: 'task-queue',      col: 2, name: 'Task queue',       cat: 'service', hint: 'TaskQueueService.ts\nSerialized background tasks: scan, completeness, quality\nDedup by type+source+library, max depth 50 (throws on full)\nPause/resume/cancel, notification on completion' },
 
   // Col 3: Database tables
-  { id: 'db-media',        col: 3, name: 'media_items',      cat: 'database', hint: 'Movies + episodes with full video/audio specs\nPlex ID, resolution, bitrate, codecs, file path, poster\nupdated_at stores Plex timestamp (not processing time)' },
-  { id: 'db-quality',      col: 3, name: 'quality_scores',   cat: 'database', hint: 'Per-item quality score (0-100)\nquality_tier (SD/720p/1080p/4K), tier_quality (LOW/MED/HIGH)\nUpgrade tracking: previous_quality_tier, upgraded_at' },
-  { id: 'db-series',       col: 3, name: 'series_completeness', cat: 'database', hint: 'Per-series ownership and missing episodes (JSON)\ntotal_episodes = owned + missing.length invariant' },
+  { id: 'db-media',        col: 3, name: 'media_items',      cat: 'database', hint: 'Movies + episodes with full video/audio specs\nPlex ID (ratingKey), resolution, bitrate, codecs, file path\nupdated_at stores Plex timestamp via COALESCE(excluded, now)\nDeletion unlinks wishlist refs, reverts completed upgrades' },
+  { id: 'db-quality',      col: 3, name: 'quality_scores',   cat: 'database', hint: 'Per-item quality score (0-100)\nquality_tier (SD/720p/1080p/4K), tier_quality (LOW/MED/HIGH)\nUpgrade tracking: previous_quality_tier, upgraded_at\nsettings_hash: scoring config when score was computed\nUpgrade detection suppressed when settings_hash differs' },
+  { id: 'db-series',       col: 3, name: 'series_completeness', cat: 'database', hint: 'Per-series ownership and missing episodes (JSON)\nowned = total - missing.length (derived, not independent)' },
   { id: 'db-collections',  col: 3, name: 'movie_collections', cat: 'database', hint: 'Franchise collections with missing movies (JSON)\nowned_movie_ids, completeness_percentage' },
   { id: 'db-music',        col: 3, name: 'music_*',          cat: 'database', hint: 'music_artists, music_albums, music_tracks\nmusic_quality_scores, artist_completeness, album_completeness' },
-  { id: 'db-wishlist',     col: 3, name: 'wishlist_items',   cat: 'database', hint: 'Global (no source_id), reason: missing/upgrade\nDuplicate detection: tmdb_id+season, musicbrainz_id, media_item_id\nStatus: active/completed, priority 1-5' },
-  { id: 'db-settings',     col: 3, name: 'settings + config', cat: 'database', hint: 'Key-value settings, media_sources, library_scans\nexclusions, notifications, task_queue, quality_snapshots' },
+  { id: 'db-wishlist',     col: 3, name: 'wishlist_items',   cat: 'database', hint: 'Global (no source_id), reason: missing/upgrade\nDuplicate check: tmdb_id + season + episode, active only\nCompleted items don\'t block re-adding\nDeletion cascade: unlinks on media_item delete' },
+  { id: 'db-settings',     col: 3, name: 'settings + config', cat: 'database', hint: 'Key-value settings, media_sources, library_scans\nexclusions, notifications, task_queue, quality_snapshots\nscoring_baseline_v1: one-time upgrade tracking reset' },
 
   // Col 4: IPC + Events
-  { id: 'ipc-handlers',    col: 4, name: 'IPC handlers',     cat: 'ipc', hint: 'src/main/ipc/*.ts — Zod-validated inputs\nChannels: sources, database, quality, music, series,\ncollections, wishlist, monitoring, taskQueue, logging' },
-  { id: 'events',          col: 4, name: 'IPC events',       cat: 'event', hint: 'library:updated, wishlist:changed, scan:completed\nsettings:changed, notifications:new, taskQueue:updated\nDebounced in renderer (300-500ms)' },
+  { id: 'ipc-handlers',    col: 4, name: 'IPC handlers',     cat: 'ipc', hint: 'src/main/ipc/*.ts — Zod-validated inputs\nAll Plex auth handlers validated (PositiveInt, NonEmptyString)\nChannels: sources, database, quality, music, series,\ncollections, wishlist, monitoring, taskQueue, logging' },
+  { id: 'events',          col: 4, name: 'IPC events',       cat: 'event', hint: 'library:updated, wishlist-changed, scan:completed\nsettings:changed, notifications:new, taskQueue:updated\nDebounced in renderer (300-500ms)' },
 
   // Col 5: React contexts + hooks
   { id: 'ctx-source',      col: 5, name: 'SourceContext',    cat: 'context', hint: 'Source CRUD, scan progress, provider auth flows\nTracks per-source library types (hasMovies/hasTV/hasMusic)' },
   { id: 'ctx-wishlist',    col: 5, name: 'WishlistContext',  cat: 'context', hint: 'Wishlist state: items, counts, filters\naddItem, removeItem, markCompleted, checkExists' },
   { id: 'ctx-theme',       col: 5, name: 'ThemeContext',     cat: 'context', hint: '14 themes, dark/light/system modes\neffectiveIsDark drives chart colors' },
-  { id: 'hook-pipeline',   col: 5, name: 'usePipelineData',  cat: 'context', hint: 'Shared hook — loads 11 data sources once\nReloads on wishlist-changed, library:updated, scan:completed\nBuilds upgrade + missing pipeline models' },
+  { id: 'hook-pipeline',   col: 5, name: 'usePipelineData',  cat: 'context', hint: 'Shared hook — loads 11 data sources once\nReloads on wishlist-changed, library:updated, scan:completed\nBuilds upgrade + missing pipeline models\nFilters wishlist by sourceItemIds (source scoping)' },
 
   // Col 6: UI components
-  { id: 'ui-dashboard',    col: 6, name: 'Dashboard',        cat: 'ui', hint: 'Two bento cards (Quality upgrades + Missing content)\nUpgrade + completeness lists with virtual scrolling\n30+ parallel IPC calls across 3 tiers' },
-  { id: 'ui-sankey',       col: 6, name: 'Sankey charts',    cat: 'ui', hint: 'D3-sankey flow diagrams\nQuality: tier → status → upgraded quality\nMissing: source → status → acquired\nClickable nodes, draggable detail popover' },
+  { id: 'ui-dashboard',    col: 6, name: 'Dashboard',        cat: 'ui', hint: 'Two bento cards (Quality upgrades + Missing content)\nUpgrade + completeness lists with virtual scrolling\n~25 parallel IPC calls across 3 tiers' },
+  { id: 'ui-sankey',       col: 6, name: 'Sankey charts',    cat: 'ui', hint: 'D3-sankey flow diagrams (7 modules in pipeline/)\nQuality: tier → status → upgraded quality rating\nMissing: source → status → acquired\nClickable nodes, draggable detail popover\nLink draw animation, theme-aware colors' },
   { id: 'ui-library',      col: 6, name: 'Library browser',  cat: 'ui', hint: 'Virtual-scrolled grid/list views\nMovies, TV (season/episode drill-down), Music\nAlphabet nav, pagination, detail modal' },
-  { id: 'ui-detail',       col: 6, name: 'MediaDetails',     cat: 'ui', hint: 'Quality arc gauge, audio track selection\nVersion comparison, live audio score calc\nWishlist button, rescan, fix match' },
+  { id: 'ui-detail',       col: 6, name: 'MediaDetails',     cat: 'ui', hint: 'Quality arc gauge, audio track selection\nLive audio score via shared audioScoring.ts\nVersion comparison, wishlist button, rescan' },
   { id: 'ui-wishlist',     col: 6, name: 'Wishlist panel',   cat: 'ui', hint: 'Slide-out panel with filter/sort\nStar rating, notes, store links\nCSV export, Plex/Trakt sync' },
   { id: 'ui-settings',     col: 6, name: 'Settings',         cat: 'ui', hint: 'Quality thresholds, monitoring intervals\nTMDB/MusicBrainz API keys, themes\nLibrary enable/disable, exclusions, DB management' },
 ]
 
-// ============================================================================
-// LINKS — data flows between nodes
-// ============================================================================
 const links = [
   // External → Provider
-  { source: 'plex-api',        target: 'plex-provider',      value: 20, hint: 'Library items, media streams, artwork URLs' },
-  { source: 'plex-api',        target: 'live-monitoring',     value: 5,  hint: 'Polling: item count + updatedAt comparison' },
+  { source: 'plex-api',        target: 'plex-provider',      value: 20, hint: 'Library items, media streams, artwork URLs\nupdatedAt timestamps for change detection' },
+  { source: 'plex-api',        target: 'live-monitoring',     value: 5,  hint: 'Polling: fetches all items, compares updatedAt vs DB' },
 
-  // Provider → Services
-  { source: 'plex-provider',   target: 'scan-reconcile',     value: 12, hint: 'Scanned items → stale removal, orphan cleanup' },
-  { source: 'plex-provider',   target: 'db-media',           value: 18, hint: 'Upsert media_items with Plex timestamps' },
-  { source: 'scan-reconcile',  target: 'db-media',           value: 5,  hint: 'Delete stale items, cascade to quality/wishlist' },
+  // Provider → Services/DB
+  { source: 'plex-provider',   target: 'scan-reconcile',     value: 12, hint: 'Scanned items → stale removal with 80% threshold guard\nTMDB-based upgrade history transfer on ratingKey change' },
+  { source: 'plex-provider',   target: 'db-media',           value: 18, hint: 'Upsert media_items preserving Plex timestamps\nCOALESCE(excluded.updated_at, datetime(now))' },
+  { source: 'scan-reconcile',  target: 'db-media',           value: 5,  hint: 'Delete stale items → cascade to quality/wishlist\nUnlinks wishlist refs, reverts completed upgrades' },
 
   // Services → Database
-  { source: 'quality-analyzer', target: 'db-quality',        value: 15, hint: 'Quality scores, tier classification, upgrade detection' },
-  { source: 'series-complete',  target: 'db-series',         value: 8,  hint: 'Owned/missing episodes, completeness %' },
-  { source: 'collection-complete', target: 'db-collections', value: 6,  hint: 'Owned/missing movies, collection poster' },
+  { source: 'quality-analyzer', target: 'db-quality',        value: 15, hint: 'Quality scores + settings_hash per row\nUpgrade detection only when hash matches (real file change)' },
+  { source: 'series-complete',  target: 'db-series',         value: 8,  hint: 'Owned/missing episodes, derived owned count' },
+  { source: 'collection-complete', target: 'db-collections', value: 6,  hint: 'Owned/missing movies, skips on TMDB failure' },
   { source: 'music-complete',   target: 'db-music',          value: 7,  hint: 'Artist/album completeness, music quality scores' },
-  { source: 'wishlist-service', target: 'db-wishlist',       value: 4,  hint: 'Auto-complete missing/upgrade items' },
-  { source: 'task-queue',       target: 'db-settings',       value: 3,  hint: 'Task persistence, notifications' },
+  { source: 'wishlist-service', target: 'db-wishlist',       value: 4,  hint: 'Auto-complete: requires upgraded_at > added_at\nSeason check: specific season only, not whole series' },
+  { source: 'task-queue',       target: 'db-settings',       value: 3,  hint: 'Task persistence, new-issues-only notifications' },
   { source: 'live-monitoring',  target: 'task-queue',        value: 4,  hint: 'Triggers incremental scans, completeness re-analysis' },
 
   // External → Services (metadata enrichment)
@@ -135,15 +126,15 @@ const links = [
   { source: 'trakt-api',        target: 'db-wishlist',       value: 2,  hint: 'Watchlist import → wishlist items' },
 
   // Database → Quality (scoring reads media data)
-  { source: 'db-media',         target: 'quality-analyzer',  value: 15, hint: 'Media specs for scoring: bitrate, codec, resolution' },
+  { source: 'db-media',         target: 'quality-analyzer',  value: 15, hint: 'Media specs for scoring: bitrate, codec, resolution\nSettings hash computed from current thresholds/multipliers' },
 
   // Database → IPC
-  { source: 'db-media',         target: 'ipc-handlers',      value: 14, hint: 'getMediaItems, getMediaItemById, countMediaItems' },
+  { source: 'db-media',         target: 'ipc-handlers',      value: 14, hint: 'getMediaItems (no default limit), getMediaItemById' },
   { source: 'db-quality',       target: 'ipc-handlers',      value: 10, hint: 'getQualityDistribution, getRecentlyUpgraded' },
   { source: 'db-series',        target: 'ipc-handlers',      value: 6,  hint: 'seriesGetIncomplete, seriesGetStats' },
   { source: 'db-collections',   target: 'ipc-handlers',      value: 5,  hint: 'collectionsGetIncomplete, collectionsGetStats' },
   { source: 'db-music',         target: 'ipc-handlers',      value: 6,  hint: 'musicGetAlbumsNeedingUpgrade, musicGetStats' },
-  { source: 'db-wishlist',      target: 'ipc-handlers',      value: 8,  hint: 'wishlistGetAll, wishlistCheckExists, wishlistGetCountsByReason' },
+  { source: 'db-wishlist',      target: 'ipc-handlers',      value: 8,  hint: 'wishlistGetAll, wishlistCheckExists (active only)' },
   { source: 'db-settings',      target: 'ipc-handlers',      value: 4,  hint: 'getSetting, getLibraryStats, getStorageAnalytics' },
 
   // IPC → Events
@@ -152,10 +143,10 @@ const links = [
   // IPC + Events → Contexts
   { source: 'ipc-handlers',     target: 'ctx-source',        value: 8,  hint: 'Source CRUD, scan results, library types' },
   { source: 'ipc-handlers',     target: 'ctx-wishlist',      value: 6,  hint: 'Wishlist items, counts, CRUD results' },
-  { source: 'events',           target: 'hook-pipeline',     value: 5,  hint: 'library:updated, wishlist-changed → reload pipeline data' },
+  { source: 'events',           target: 'hook-pipeline',     value: 5,  hint: 'library:updated, wishlist-changed → reload pipeline' },
   { source: 'events',           target: 'ctx-wishlist',      value: 3,  hint: 'wishlist:changed → refresh items' },
   { source: 'ipc-handlers',     target: 'ctx-theme',         value: 2,  hint: 'Theme settings, effectiveIsDark' },
-  { source: 'ipc-handlers',     target: 'hook-pipeline',     value: 8,  hint: '11 parallel IPC calls: upgrades, wishlist, completeness, issues' },
+  { source: 'ipc-handlers',     target: 'hook-pipeline',     value: 8,  hint: '11 parallel IPC calls, source-scoped wishlist filtering' },
 
   // Contexts → UI
   { source: 'ctx-source',       target: 'ui-dashboard',      value: 5,  hint: 'activeSourceId, hasMovies/TV/Music' },
@@ -165,7 +156,7 @@ const links = [
   { source: 'hook-pipeline',    target: 'ui-sankey',         value: 10, hint: 'PipelineModel: upgrade + missing graph data' },
   { source: 'hook-pipeline',    target: 'ui-dashboard',      value: 5,  hint: 'Shared model passed to both pipeline cards' },
 
-  // IPC direct to UI (dashboard loads its own data too)
+  // IPC direct to UI
   { source: 'ipc-handlers',     target: 'ui-dashboard',      value: 8,  hint: 'Tier 1-3 dashboard data: stats, upgrades, completeness' },
   { source: 'ipc-handlers',     target: 'ui-library',        value: 10, hint: 'Paginated media items, completeness data' },
   { source: 'ipc-handlers',     target: 'ui-detail',         value: 5,  hint: 'getMediaItemById, getMediaItemVersions' },
@@ -190,7 +181,6 @@ function moveTip(ev) {
 }
 function hideTip() { tooltip.classList.remove('visible') }
 
-// Legend
 document.getElementById('legend').innerHTML = Object.entries(CAT).map(([, v]) =>
   `<span class="legend-item"><span class="legend-dot" style="background:${v.color}"></span>${v.label}</span>`
 ).join('')
@@ -200,7 +190,7 @@ function draw() {
   chartEl.innerHTML = ''
 
   if (typeof d3 === 'undefined' || typeof d3.sankey === 'undefined') {
-    chartEl.innerHTML = '<p style="color:#ef4444;padding:24px">D3 or d3-sankey failed to load. Try opening this file via a local HTTP server:<br><code style="background:#27272a;padding:2px 6px;border-radius:4px">npx serve sandbox/</code></p>'
+    chartEl.innerHTML = '<p style="color:#ef4444;padding:24px">D3 or d3-sankey failed to load. Try: <code style="background:#27272a;padding:2px 6px;border-radius:4px">npx serve sandbox/</code></p>'
     return
   }
 
@@ -210,7 +200,6 @@ function draw() {
   const width = Math.max(1200, chartEl.clientWidth)
   const margin = { top: 30, right: 160, bottom: 20, left: 120 }
   const innerWidth = width - margin.left - margin.right
-  const nCols = 7
   const colCounts = new Map()
   sankeyNodes.forEach(d => colCounts.set(d.col, (colCounts.get(d.col) || 0) + 1))
   const tallest = d3.max(Array.from(colCounts.values()))
@@ -218,7 +207,6 @@ function draw() {
   const height = innerHeight + margin.top + margin.bottom
   const nodeW = 16, rx = 3
 
-  // Use sankeyLeft so nodes are positioned by their link depth
   const layout = d3.sankey()
     .nodeId(d => d.id).nodeWidth(nodeW).nodePadding(20)
     .nodeAlign(d3.sankeyLeft)
@@ -234,6 +222,7 @@ function draw() {
   const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`)
 
   // Column headings
+  const nCols = 7
   const colNames = ['External APIs', 'Ingestion', 'Business services', 'Database', 'IPC / Events', 'React state', 'UI']
   for (let col = 0; col < nCols; col++) {
     const x = col * (innerWidth - nodeW) / Math.max(1, nCols - 1)
@@ -270,12 +259,12 @@ function draw() {
     .style('cursor', 'pointer')
     .on('mouseover', function (ev, d) {
       d3.select(this).attr('opacity', 0.85)
-      showTip(ev, `${d.source.name} → ${d.target.name}`, d.hint || `${d.value} data flow units`)
+      showTip(ev, `${d.source.name} → ${d.target.name}`, d.hint || '')
     })
     .on('mousemove', moveTip)
     .on('mouseout', function () { d3.select(this).attr('opacity', 0.45); hideTip() })
 
-  // Animate links
+  // Link draw animation
   linkSel.each(function () {
     const len = this.getTotalLength()
     d3.select(this)
@@ -307,7 +296,6 @@ function draw() {
     .attr('width', nodeW).attr('height', drawnH)
     .attr('rx', rx).attr('fill', d => d.color)
 
-  // Hit area
   nodeSel.append('rect')
     .attr('x', d => d.x0 - 4).attr('y', d => Math.min(drawnY(d), (d.y0+d.y1)/2 - 10))
     .attr('width', nodeW + 8).attr('height', d => Math.max(drawnH(d), 20)).attr('fill', 'transparent')
@@ -317,7 +305,7 @@ function draw() {
   const above = d => d.col > 0 && d.col < nCols - 1 && d.sourceLinks.length > 0
   const labelX = d => d.col === 0 ? d.x0 - labelOff : above(d) ? d.x0 : d.x1 + labelOff
 
-  const label = nodeSel.append('text')
+  nodeSel.append('text')
     .attr('x', labelX)
     .attr('y', d => above(d) ? drawnY(d) - 5 : (d.y0 + d.y1) / 2)
     .attr('dy', d => above(d) ? '-0.3em' : '0.35em')
@@ -329,9 +317,7 @@ function draw() {
     .text(d => d.name)
 }
 
-try {
-  draw()
-} catch (e) {
+try { draw() } catch (e) {
   document.getElementById('chart').innerHTML = '<p style="color:#ef4444;padding:24px">Error: ' + e.message + '<br><pre style="color:#9ca3af;font-size:11px;margin-top:8px">' + e.stack + '</pre></p>'
 }
 window.addEventListener('resize', () => { clearTimeout(window._rt); window._rt = setTimeout(draw, 200) })

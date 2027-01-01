@@ -208,5 +208,47 @@ export function registerQualityHandlers() {
     return outPath
   })
 
+  /**
+   * Pipeline snapshot — returns all data needed by the Sankey charts in a single
+   * synchronous database read. Guarantees a consistent snapshot (no interleaving
+   * with scans or mutations between queries).
+   */
+  ipcMain.handle('pipeline:getSnapshot', async (_event, sourceId?: unknown) => {
+    try {
+      const validSourceId = sourceId != null ? validateInput(OptionalSourceIdSchema, sourceId, 'pipeline:getSnapshot') : undefined
+      const db = getDatabase()
+      const UPGRADE_WINDOW_DAYS = 365
+
+      // All queries run synchronously on the same better-sqlite3 connection — consistent snapshot
+      const upgradeMovies = db.getMediaItems({ needsUpgrade: true, type: 'movie', sourceId: validSourceId })
+      const upgradeTv = db.getMediaItems({ needsUpgrade: true, type: 'episode', sourceId: validSourceId })
+      const upgradeWishlist = db.getWishlistItems({ reason: 'upgrade', status: 'active' })
+      const upgraded = db.getRecentlyUpgraded(UPGRADE_WINDOW_DAYS, validSourceId)
+      const musicUpgrades = db.getAlbumsNeedingUpgrade(undefined, validSourceId)
+      const musicUpgraded = db.getRecentlyUpgradedMusic(UPGRADE_WINDOW_DAYS, validSourceId)
+      const missingWishlistActive = db.getWishlistItems({ reason: 'missing', status: 'active' })
+      const missingWishlistCompleted = db.getWishlistItems({ reason: 'missing', status: 'completed' })
+      const collIncomplete = db.getMovieCollections(validSourceId).filter((c: { completeness_percentage?: number }) => (c.completeness_percentage ?? 100) < 100)
+      const serIncomplete = db.getSeriesCompleteness(validSourceId).filter((s: { completeness_percentage?: number }) => (s.completeness_percentage ?? 100) < 100)
+      const mediaIssues = db.getMediaIssues(validSourceId)
+
+      return {
+        upgrades: [...upgradeMovies, ...upgradeTv],
+        upgradeWishlist,
+        upgraded,
+        musicUpgrades,
+        musicUpgraded,
+        missingWishlistActive,
+        missingWishlistCompleted,
+        collIncomplete,
+        serIncomplete,
+        mediaIssues,
+      }
+    } catch (error) {
+      console.error('[pipeline:getSnapshot] Error:', error)
+      throw error
+    }
+  })
+
   console.log('Quality analysis IPC handlers registered')
 }
