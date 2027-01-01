@@ -463,6 +463,13 @@ export function Dashboard({
     loadDashboardData()
   }, [loadDashboardData])
 
+  // Re-apply data when pipeline snapshot arrives (may be null on initial load)
+  useEffect(() => {
+    if (pipelineData.snapshot && hasLoadedOnce.current) {
+      debouncedReload()
+    }
+  }, [pipelineData.snapshot, debouncedReload])
+
   // Clean up debounce timer on unmount
   useEffect(() => {
     return () => {
