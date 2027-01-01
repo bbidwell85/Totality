@@ -37,6 +37,12 @@ export function usePipelineData(sourceId?: string) {
       const snap = await window.electronAPI.pipelineGetSnapshot(sourceId)
       if (request !== requestRef.current) return
 
+      // Diagnostic: log snapshot shape to help debug release-only issues
+      const keys = snap ? Object.keys(snap) : []
+      const counts = keys.map(k => `${k}:${Array.isArray(snap[k]) ? snap[k].length : typeof snap[k]}`)
+      console.log(`[Pipeline] Snapshot loaded (${counts.join(', ')})`)
+      window.electronAPI.clientLog?.('info', 'Pipeline', `Snapshot: ${counts.join(', ')}`)
+
       const upgrades = arr(snap.upgrades)
       const musicUpgrades = arr(snap.musicUpgrades)
       const collIncomplete = arr(snap.collIncomplete)
