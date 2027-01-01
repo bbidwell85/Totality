@@ -86,10 +86,12 @@ export function usePipelineData(sourceId?: string) {
       })
     } catch (err) {
       if (request !== requestRef.current) return
-      console.error('Pipeline load error:', err)
+      const msg = err instanceof Error ? err.message : String(err)
+      console.error('Pipeline load error:', msg)
+      window.electronAPI.clientLog?.('error', 'Pipeline', `Snapshot load failed: ${msg}`)
       setRawData(null)
       setSnapshot(null)
-      setError(err instanceof Error ? err.message : String(err))
+      setError(msg)
     } finally {
       if (request === requestRef.current) setLoading(false)
     }

@@ -444,7 +444,9 @@ export function Dashboard({
         setError('Unable to connect to your media sources. Check your network connection.')
       }
     } catch (err) {
-      console.error('Failed to load dashboard data:', err)
+      const msg = err instanceof Error ? err.message : String(err)
+      console.error('Failed to load dashboard data:', msg)
+      window.electronAPI.clientLog?.('error', 'Dashboard', `Load failed: ${msg}`)
       setError('Failed to load dashboard data. Please try again.')
     } finally {
       setIsLoading(false)
@@ -1463,6 +1465,7 @@ export function Dashboard({
               expanded
               filter={sankeyExpanded}
               model={pipelineData.model}
+              error={pipelineData.error}
             />
           </div>
         </div>
@@ -1517,6 +1520,7 @@ export function Dashboard({
                 sourceId={activeSourceId || undefined}
                 filter="upgrade"
                 model={pipelineData.model}
+              error={pipelineData.error}
               />
             </div>
 
@@ -1535,6 +1539,7 @@ export function Dashboard({
                 sourceId={activeSourceId || undefined}
                 filter="missing"
                 model={pipelineData.model}
+              error={pipelineData.error}
               />
             </div>
           </div>

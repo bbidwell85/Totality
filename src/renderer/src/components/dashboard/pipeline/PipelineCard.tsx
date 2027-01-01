@@ -26,14 +26,16 @@ interface PipelineCardProps {
   filter?: 'upgrade' | 'missing'
   /** Pre-loaded model — when provided, skips own data loading */
   model?: PipelineModel | null
+  /** Error from external data loading */
+  error?: string | null
 }
 
-export function PipelineCard({ sourceId, expanded = false, filter, model: externalModel }: PipelineCardProps) {
+export function PipelineCard({ sourceId, expanded = false, filter, model: externalModel, error: externalError }: PipelineCardProps) {
   // Only load data if no external model provided
   const ownData = usePipelineData(externalModel ? undefined : sourceId)
   const model = externalModel ?? ownData.model
   const loading = externalModel ? false : ownData.loading
-  const error = externalModel ? null : ownData.error
+  const error = externalError ?? (externalModel ? null : ownData.error)
 
   const [selection, setSelection] = useState<Selection | null>(null)
   const [containerWidth, setContainerWidth] = useState(0)
