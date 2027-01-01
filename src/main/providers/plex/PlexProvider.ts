@@ -962,28 +962,60 @@ export class PlexProvider implements MediaProvider {
       // update reliably for file replacements.
       const allItems = await this.paginatedPlexFetch<PlexMediaItem>(url)
 
-      // Build a map of DB timestamps by plex_id for comparison
+      // Build DB fingerprints by plex_id for comparison
+      // Compare both timestamps AND media specs to catch file replacements
+      // where Plex doesn't update the item-level updatedAt
       const db = getDatabase()
-      const dbItems = db.getMediaItems({ sourceId: this.sourceId, libraryId: libraryKey, includeDisabledLibraries: true }) as Array<{ plex_id?: string; updated_at?: string }>
-      const dbTimestamps = new Map<string, number>()
+      const dbItems = db.getMediaItems({ sourceId: this.sourceId, libraryId: libraryKey, includeDisabledLibraries: true }) as Array<{
+        plex_id?: string; updated_at?: string; container?: string;
+        video_bitrate?: number; file_size?: number; video_codec?: string; resolution?: string
+      }>
+      const dbFingerprints = new Map<string, { time: number; container: string; bitrate: number; size: number; codec: string; resolution: string }>()
       for (const item of dbItems) {
-        if (item.plex_id && item.updated_at) {
-          dbTimestamps.set(item.plex_id, new Date(item.updated_at).getTime())
+        if (item.plex_id) {
+          dbFingerprints.set(item.plex_id, {
+            time: item.updated_at ? new Date(item.updated_at).getTime() : 0,
+            container: item.container || '',
+            bitrate: item.video_bitrate || 0,
+            size: item.file_size || 0,
+            codec: item.video_codec || '',
+            resolution: item.resolution || '',
+          })
         }
       }
 
-      // Keep items that are new (not in DB) or have a newer updatedAt than the DB record
+      // Keep items that are new, have a newer updatedAt, or have different media specs
       const changed: PlexMediaItem[] = []
       for (const item of allItems) {
-        const dbTime = dbTimestamps.get(item.ratingKey)
-        if (dbTime === undefined) {
+        const db = dbFingerprints.get(item.ratingKey)
+        if (!db) {
           // New item — not in DB yet
           changed.push(item)
-        } else if (item.updatedAt && item.updatedAt > 0) {
-          const plexTime = item.updatedAt * 1000
-          if (plexTime > dbTime) {
-            changed.push(item)
+        } else {
+          // Check timestamp change
+          let isChanged = false
+          if (item.updatedAt && item.updatedAt > 0) {
+            const plexTime = item.updatedAt * 1000
+            if (plexTime > db.time) isChanged = true
           }
+
+          // Check media fingerprint change (catches file replacements that
+          // don't update the item-level updatedAt — only the Media sub-object changes)
+          if (!isChanged && item.Media?.[0]) {
+            const media = item.Media[0]
+            const part = media.Part?.[0]
+            if (
+              (media.container && media.container !== db.container) ||
+              (media.bitrate && Math.abs(media.bitrate - db.bitrate) > 100) ||
+              (part?.size && part.size !== db.size) ||
+              (media.videoCodec && media.videoCodec !== db.codec) ||
+              (media.videoResolution && media.videoResolution !== db.resolution)
+            ) {
+              isChanged = true
+            }
+          }
+
+          if (isChanged) changed.push(item)
         }
       }
 
