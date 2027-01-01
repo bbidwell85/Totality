@@ -60,6 +60,10 @@ export class SectionErrorBoundary extends Component<Props, State> {
     console.error(`[SectionErrorBoundary:${this.props.section}]`, error, errorInfo)
     this.setState({ errorInfo })
 
+    // Log to app's Logs tab so production errors are visible
+    window.electronAPI?.clientLog?.('error', `ErrorBoundary:${this.props.section}`,
+      `${error.message}${errorInfo.componentStack ? '\n' + errorInfo.componentStack.slice(0, 500) : ''}`)
+
     // Call optional error callback
     this.props.onError?.(error, errorInfo)
   }
@@ -88,8 +92,7 @@ export class SectionErrorBoundary extends Component<Props, State> {
       }
 
       const { compact = false, allowRetry = true } = this.props
-      const isDev = process.env.NODE_ENV === 'development'
-      const showDetails = this.props.showDetails ?? isDev
+      const showDetails = this.props.showDetails ?? true
 
       // Compact inline error
       if (compact) {

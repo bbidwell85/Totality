@@ -217,6 +217,18 @@ export function Dashboard({
     }
   }, [hasMovies, hasTV, hasMusic, upgradeTab])
 
+  // Auto-switch completeness tab when library types change
+  useEffect(() => {
+    const validTabs: string[] = []
+    if (hasMovies) validTabs.push('collections')
+    if (hasTV) validTabs.push('series')
+    if (hasMusic) validTabs.push('music')
+    if (hasMovies) validTabs.push('filmography')
+    if (validTabs.length > 0 && !validTabs.includes(completenessTab)) {
+      setCompletenessTab(validTabs[0] as typeof completenessTab)
+    }
+  }, [hasMovies, hasTV, hasMusic, completenessTab])
+
   const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const requestIdRef = useRef(0)
 
@@ -1719,7 +1731,6 @@ export function Dashboard({
             if (hasMusic) tabs.push({ key: 'music', label: 'Music', count: artists.length, icon: Music })
             if (hasMovies) tabs.push({ key: 'filmography', label: 'Filmography', count: personCompleteness.length, icon: Film })
             const activeTab = tabs.find(t => t.key === completenessTab) ? completenessTab : tabs[0]?.key || 'collections'
-            if (activeTab !== completenessTab) setCompletenessTab(activeTab)
 
             // Per-tab sort dropdown
             const sortDropdown = activeTab === 'collections' ? (
