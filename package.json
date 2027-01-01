@@ -50,7 +50,6 @@
     "ws": "^8.22.0",
     "zod": "^4.3.6"
   },
-  "optionalDependencies": {},
   "devDependencies": {
     "@tailwindcss/postcss": "^4.2.2",
     "@types/better-sqlite3": "^7.6.13",
@@ -74,6 +73,7 @@
     "postcss": "^8.4.32",
     "prettier": "^3.1.1",
     "sharp": "^0.35.5",
+    "sql.js": "^1.17.0",
     "standard-version": "^9.5.0",
     "tailwindcss": "^4.2.2",
     "typescript": "^5.2.2",
