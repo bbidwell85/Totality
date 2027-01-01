@@ -2,6 +2,88 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.5.1](https://github.com/bbidwell85/Totality/compare/v0.4.6...v0.5.1) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* Jellyfin, Emby, Kodi, KodiLocal, KodiMySQL,
+LocalFolder, and MediaMonkey providers have been removed.
+
+Deleted (25 files, ~20K lines):
+- Provider implementations: jellyfin-emby/, kodi/, local/, mediamonkey/
+- Discovery services: JellyfinDiscovery, EmbyDiscovery, KodiLocalDiscovery,
+  KodiMySQLConnection, MediaMonkeyDiscovery
+- IPC handlers: jellyfin.ts, mood.ts (tag sync)
+- UI flows: JellyfinAuthFlow, KodiConnectionFlow, KodiMySQLFlow,
+  LocalFolderFlow, MediaMonkeyConnectionFlow, MoodSyncPanel
+- NFS mapping UI and IPC handlers
+
+Modified (25 files):
+- ProviderType narrowed to 'plex' everywhere
+- ProviderFactory simplified to single case
+- Schema CHECK constraints updated
+- Validation schemas: removed Jellyfin/Kodi/LocalFolder configs
+- IPC channel map and preload: removed ~40 non-Plex bindings
+- Sources IPC: removed kodi/mediamonkey/local handlers
+- Music IPC: Plex-only scan/cancel routing
+- LiveMonitoringService: removed file-watcher infrastructure
+- SourceManager: removed Jellyfin/Emby auth
+- TaskQueueService: Plex-only music scan
+- Settings UI: removed NFS mappings, monitoring trimmed to Plex
+- AddSourceModal, SourceCard, Sidebar: Plex-only UI
+- TopBar, App.tsx: removed Tag Sync panel
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>
+
+### Features
+
+* completeness badges + upgrade badges on posters, audit fixes ([c6331e5](https://github.com/bbidwell85/Totality/commit/c6331e5f7acf6697e41554cbdf38a616c4226246))
+* dashboard cards redesign, issues node, upgrade baseline reset ([e3d59de](https://github.com/bbidwell85/Totality/commit/e3d59de27329a130fd0edd523490b922ddaffcd5))
+* frameless window, media issues, quality scoring overhaul, pipeline Sankey ([3838466](https://github.com/bbidwell85/Totality/commit/383846604b5f5387de9495711c037ae3764ba29b))
+* motion polish — slide panels, modal zoom, popover entry ([cc05b77](https://github.com/bbidwell85/Totality/commit/cc05b77d739e1989f69eeccf3bd37b7c215fd8bd))
+* pipeline redesign, dashboard layout, quality scoring, incremental scan fixes ([dc670c3](https://github.com/bbidwell85/Totality/commit/dc670c3674ce0a14c7a9a244149a4a35927d415d))
+* pipeline snapshot IPC — consistent data in single call ([772f603](https://github.com/bbidwell85/Totality/commit/772f6036e1b1dc6604946c91ae8a7338a5cc0ba3))
+* Plex-only — remove all non-Plex providers ([da59fd9](https://github.com/bbidwell85/Totality/commit/da59fd9b516e9ce0589b57f7106b01de7ae8d078))
+* quality trend chart — stacked area showing tier distribution over time ([42b2a87](https://github.com/bbidwell85/Totality/commit/42b2a87b755b7dbfde3588967cb7aa925ec96358))
+* quality UX overhaul — progress card, arc gauge, performance fixes ([564592d](https://github.com/bbidwell85/Totality/commit/564592ddeaaf10c8b27a4b7156e4177b7ac1af99))
+* remove FFprobe/FFmpeg, SKILL.md compliance for PlexAuthFlow ([05a8f75](https://github.com/bbidwell85/Totality/commit/05a8f75c8f4f92757e116fba40f24c0c1e8b76da)), closes [#e5a00](https://github.com/bbidwell85/Totality/issues/e5a00)
+* Sankey link draw animation + app overview doc ([1984eee](https://github.com/bbidwell85/Totality/commit/1984eee66163303ca7849a8e3a72164e2dc67039))
+* tablet layout — sidebar, TopBar, Dashboard, responsive grids ([dd67e80](https://github.com/bbidwell85/Totality/commit/dd67e809c8ed79953eb1d6776f811775407f6e17))
+
+
+### Bug Fixes
+
+* 6 expert audit findings — data correctness before release ([8e3d4c9](https://github.com/bbidwell85/Totality/commit/8e3d4c98e8b4a197d8dbeb2be6f0dc693aa1ffda))
+* add pipeline snapshot diagnostic logging ([5d37f3b](https://github.com/bbidwell85/Totality/commit/5d37f3b029421d643dd46c4d0bb819a107c9aea9))
+* add sql.js dev dependency for test suite ([b9eafbc](https://github.com/bbidwell85/Totality/commit/b9eafbc31ea264cb0b8e9dc051e3074441dfae3c))
+* add Trakt logo to About modal with proper attribution ([fabf6d4](https://github.com/bbidwell85/Totality/commit/fabf6d44c30165338ba6dd1dc0d6d9f7026ec837))
+* audit — memory leaks, stale closures, dead code removal ([f5c6068](https://github.com/bbidwell85/Totality/commit/f5c60687f8be161c4a5c9f3e43e6e984501e7f50))
+* audit — SETTING_KEYS migration, dead code removal, minor fixes ([2046b16](https://github.com/bbidwell85/Totality/commit/2046b16e40367ab0af0da7199f9f5a5c9c6658a8))
+* audit findings — encryption, validation, cleanup, and stale refs ([26ebbe8](https://github.com/bbidwell85/Totality/commit/26ebbe89214b795a600b252ccb1e88482b49cafd))
+* audit findings — IPC validation, data integrity, security, performance ([ad6cfc2](https://github.com/bbidwell85/Totality/commit/ad6cfc2aa52f39e3853d1c8ef17608ad0fad69e7))
+* audit fixes — data integrity, shared scoring, dead code removal ([14a7f21](https://github.com/bbidwell85/Totality/commit/14a7f215a368f1b0b2b41b7002e2c0d0c58b8663))
+* collection completeness — enforce total = owned + missing invariant ([1d4464f](https://github.com/bbidwell85/Totality/commit/1d4464fa93bb85d2aab8821d2ae9c6ceff80d577))
+* Dashboard Error in production — setState during render ([9d6fd6e](https://github.com/bbidwell85/Totality/commit/9d6fd6ebf7e037ab806b0d9d34679c00e9077f6e))
+* dashboard re-applies data when pipeline snapshot arrives ([e52adf3](https://github.com/bbidwell85/Totality/commit/e52adf368ef8b0f514911412d04c1c98bfaa3af8))
+* dashboard SKILL.md compliance — tab selection, Badge, typo ([d26d1d6](https://github.com/bbidwell85/Totality/commit/d26d1d637647e886ffc2ec51f16628343c81f5aa))
+* dashboard View details buttons use Button variant=secondary ([3f6eed9](https://github.com/bbidwell85/Totality/commit/3f6eed9b7a509f362ddf2058fc5e3a64727aa87b))
+* deduplicate collections across libraries in dashboard ([ccec5c5](https://github.com/bbidwell85/Totality/commit/ccec5c5eb951cc98dc5cddd3b1c5fb4c6f800303))
+* filmography person add — sourceId scoping and button UX ([90af635](https://github.com/bbidwell85/Totality/commit/90af635be3e3fbc097a17f25bad1a4adf6883b3b))
+* incremental scan detects file replacements via media fingerprint ([6b964b0](https://github.com/bbidwell85/Totality/commit/6b964b04e5fcdb96f9d4067944a045020fb9e54c))
+* incremental scan uses Plex timestamps, not processing time ([362eb66](https://github.com/bbidwell85/Totality/commit/362eb66adb6c17e0a01ff23c479f285422091e42))
+* mobile audit — listener leak, message validation, portrait lock ([34710e0](https://github.com/bbidwell85/Totality/commit/34710e057cc9a785126fc88dd92bd27b6e0ed876))
+* mobile audit — splash persistence, manifest icons, viewport height ([ff04880](https://github.com/bbidwell85/Totality/commit/ff048800938f875ab16b226954b17fce0bf29762))
+* ownership detection in wishlist search and barcode scanner ([54622c6](https://github.com/bbidwell85/Totality/commit/54622c6eb4e6fbbe80eb91a71ba93970912d12e0))
+* pipeline Sankey shows all upgrade wishlist items regardless of source ([f172ca1](https://github.com/bbidwell85/Totality/commit/f172ca1f7b9677670586af92f6d1ca62ce1a0664))
+* post-refactor cleanup — dead code, deps, stale references ([606773e](https://github.com/bbidwell85/Totality/commit/606773e3f0ca6ee62d3117ecd3a47f7d62a12562))
+* remove dead migration files that reference sql.js types ([602723f](https://github.com/bbidwell85/Totality/commit/602723f44ff7e6fd6f996eced9ddffe9fcde0178))
+* show connection error instead of misleading "all caught up" ([8910702](https://github.com/bbidwell85/Totality/commit/8910702703ba727c028cdbed98f5127ba81ffa71))
+* surface pipeline errors in Sankey charts and app logs ([48aed2b](https://github.com/bbidwell85/Totality/commit/48aed2b7b1c3c7aea3a3385bfacd7d27cd105e17))
+* test suite cleanup for Plex-only release ([742d87f](https://github.com/bbidwell85/Totality/commit/742d87ff258e71178d6fd4d91f27ccff703a67f2))
+* upgrade wishlist auto-completion requires actual file change ([81b3680](https://github.com/bbidwell85/Totality/commit/81b3680f90bf199acd28046de3b2d4671ca521de))
+* wishlist season completion — don't complete specific seasons based on other seasons ([f5c3b1d](https://github.com/bbidwell85/Totality/commit/f5c3b1d38dedfc2448487a622a39f3abf3fef2a8))
+
 ## [0.5.0](https://github.com/bbidwell85/Totality/compare/v0.4.6...v0.5.0) (2026-12-31)
 
 
