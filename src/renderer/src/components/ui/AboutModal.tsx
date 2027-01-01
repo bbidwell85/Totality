@@ -11,6 +11,7 @@ import { useFocusTrap } from '../../hooks/useFocusTrap'
 import { useTheme } from '../../contexts/ThemeContext'
 import tmdbLogo from '../../assets/tmdb-logo.svg'
 import musicbrainzLogo from '../../assets/musicbrainz-logo.svg'
+import traktLogo from '../../assets/trakt-logo-brand.webp'
 import logoImage from '../../assets/logo.png'
 import logoBlackImage from '../../assets/logo_black.png'
 
@@ -168,7 +169,7 @@ function CreditsTab() {
 
         {/* TMDB - Required attribution per terms of use */}
         <div className="flex items-start gap-3 mb-4">
-          <img src={tmdbLogo} alt="TMDB" className="h-5 mt-0.5 shrink-0" />
+          <div className="w-16 shrink-0 mt-0.5 flex items-center"><img src={tmdbLogo} alt="TMDB" className="h-5" /></div>
           <div className="text-caption text-muted-foreground leading-relaxed">
             <p className="font-medium text-foreground mb-1">The Movie Database (TMDB)</p>
             <p>
@@ -182,8 +183,8 @@ function CreditsTab() {
         </div>
 
         {/* MusicBrainz - Required CC BY-SA attribution */}
-        <div className="flex items-start gap-3">
-          <img src={musicbrainzLogo} alt="MusicBrainz" className="h-5 mt-0.5 shrink-0" />
+        <div className="flex items-start gap-3 mb-4">
+          <div className="w-16 shrink-0 mt-0.5 flex items-center"><img src={musicbrainzLogo} alt="MusicBrainz" className="h-5" /></div>
           <div className="text-caption text-muted-foreground leading-relaxed">
             <p className="font-medium text-foreground mb-1">MusicBrainz</p>
             <p>
@@ -203,23 +204,9 @@ function CreditsTab() {
             </p>
           </div>
         </div>
-      </section>
 
-      {/* Watchlist Services */}
-      <section>
-        <h3 className="text-label font-semibold text-muted-foreground mb-3">
-          Watchlist services
-        </h3>
-        <div className="text-caption text-muted-foreground leading-relaxed">
-          <p className="font-medium text-foreground mb-1">Trakt</p>
-          <p>
-            Watchlist import powered by the{' '}
-            <ExtLink href="https://trakt.tv">
-              Trakt
-            </ExtLink>
-            {' '}API. Trakt is a platform for tracking movies and TV shows you watch.
-          </p>
-        </div>
+        {/* Trakt - Attribution per branding guidelines */}
+        <TraktAttribution />
       </section>
 
       {/* Barcode Lookup */}
@@ -385,6 +372,25 @@ function ExtLink({ href, children, className }: { href: string; children: React.
     >
       {children}
     </a>
+  )
+}
+
+/** Trakt attribution with logo per branding guidelines */
+function TraktAttribution() {
+  return (
+    <div className="flex items-start gap-3">
+      <div className="w-16 shrink-0 mt-0.5 flex items-center"><img src={traktLogo} alt="Trakt" className="w-16 h-auto" /></div>
+      <div className="text-caption text-muted-foreground leading-relaxed">
+        <p className="font-medium text-foreground mb-1">Trakt</p>
+        <p>
+          Watchlist import powered by the{' '}
+          <ExtLink href="https://trakt.tv">
+            Trakt
+          </ExtLink>
+          {' '}API. Trakt is a platform for tracking movies and TV shows you watch. Totality is not endorsed by or affiliated with Trakt.
+        </p>
+      </div>
+    </div>
   )
 }
 
