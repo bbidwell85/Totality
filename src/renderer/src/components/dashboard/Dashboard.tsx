@@ -7,7 +7,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useToast } from '../../contexts/ToastContext'
 import { FixedSizeList as VirtualList, VariableSizeList } from 'react-window'
-import { Sparkles, Library, ListChecks, Tv, Film, Music, Disc3, CircleFadingArrowUp, ChevronDown, Plus, EyeOff, Users, Search, Loader2, X, ArrowUpDown, WifiOff, RefreshCw, Maximize2, Minimize2 } from 'lucide-react'
+import { Sparkles, Library, ListChecks, Tv, Film, Music, Disc3, CircleFadingArrowUp, ChevronDown, Plus, EyeOff, Users, Search, Loader2, X, ArrowUpDown, WifiOff, RefreshCw } from 'lucide-react'
 import { AddToWishlistButton } from '../wishlist/AddToWishlistButton'
 import { MediaDetails } from '../library/MediaDetails'
 import { useSources } from '../../contexts/SourceContext'
@@ -1422,13 +1422,9 @@ export function Dashboard({
                   {sankeyExpanded === 'upgrade' ? 'Quality upgrades' : 'Missing content'}
                 </span>
               </div>
-              <button
-                onClick={() => setSankeyExpanded(null)}
-                className="flex items-center gap-1.5 text-caption text-muted-foreground hover:text-foreground transition-colors z-10"
-              >
-                <span>Close</span>
-                <Minimize2 className="w-3.5 h-3.5" />
-              </button>
+              <Button onClick={() => setSankeyExpanded(null)} variant="tertiary" size="sm">
+                Close
+              </Button>
             </div>
             <UpgradeSankey
               sourceId={activeSourceId || undefined}
@@ -1481,13 +1477,9 @@ export function Dashboard({
                   <CircleFadingArrowUp className="w-4 h-4 text-muted-foreground" />
                   <span className="text-caption text-muted-foreground font-medium">Quality upgrades</span>
                 </div>
-                <button
-                  onClick={() => setSankeyExpanded('upgrade')}
-                  className="flex items-center gap-1.5 text-caption text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <span>View details</span>
-                  <Maximize2 className="w-3.5 h-3.5" />
-                </button>
+                <Button onClick={() => setSankeyExpanded('upgrade')} variant="secondary" size="sm">
+                  View details
+                </Button>
               </div>
               <UpgradeSankey
                 sourceId={activeSourceId || undefined}
@@ -1503,13 +1495,9 @@ export function Dashboard({
                   <ListChecks className="w-4 h-4 text-muted-foreground" />
                   <span className="text-caption text-muted-foreground font-medium">Missing content</span>
                 </div>
-                <button
-                  onClick={() => setSankeyExpanded('missing')}
-                  className="flex items-center gap-1.5 text-caption text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <span>View details</span>
-                  <Maximize2 className="w-3.5 h-3.5" />
-                </button>
+                <Button onClick={() => setSankeyExpanded('missing')} variant="secondary" size="sm">
+                  View details
+                </Button>
               </div>
               <UpgradeSankey
                 sourceId={activeSourceId || undefined}
