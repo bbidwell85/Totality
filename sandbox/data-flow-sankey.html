@@ -59,7 +59,7 @@ const CATS = {
 }
 
 // All links use uniform weight — this is a dependency map, not a data volume chart
-const W = 4
+const W = 6
 
 const FLOWS = {
   architecture: {
@@ -275,30 +275,45 @@ function drawFlow(flowName) {
   const colCounts = new Map()
   sankeyNodes.forEach(d => colCounts.set(d.col, (colCounts.get(d.col) || 0) + 1))
   const tallest = d3.max(Array.from(colCounts.values()))
-  const innerHeight = Math.max(350, tallest * 65)
+  const nodeH = 20         // fixed visual height per node
+  const nodePad = 48       // breathing room between nodes
+  const innerHeight = Math.max(450, tallest * (nodeH + nodePad))
   const height = innerHeight + margin.top + margin.bottom
   const nodeW = 14, rx = 3
 
-  // Run d3-sankey for vertical positioning only
+  // Run d3-sankey for link ordering only — we override all positions
   const layout = d3.sankey()
-    .nodeId(d => d.id).nodeWidth(nodeW).nodePadding(18)
+    .nodeId(d => d.id).nodeWidth(nodeW).nodePadding(nodePad)
     .nodeAlign(d3.sankeyLeft).nodeSort(null).linkSort(null)
     .extent([[0, 0], [innerWidth, innerHeight]])
 
   const graph = layout({ nodes: sankeyNodes, links: sankeyLinks })
 
-  // CRITICAL FIX: Override x-positions to respect declared col values
-  // d3.sankeyLeft ignores our col property — force nodes into correct columns
+  // Override x-positions to respect declared col values
   const colWidth = (innerWidth - nodeW) / Math.max(1, nCols - 1)
   for (const node of graph.nodes) {
-    const targetX = node.col * colWidth
-    node.x0 = targetX
-    node.x1 = targetX + nodeW
+    node.x0 = node.col * colWidth
+    node.x1 = node.x0 + nodeW
   }
-  // Recompute link paths after repositioning
-  graph.links.forEach(link => {
-    // d3-sankey stores source/target as node references, positions are already updated
-  })
+
+  // Override y-positions: evenly distribute nodes per column, vertically centered
+  const nodesByCol = new Map()
+  for (const node of graph.nodes) {
+    if (!nodesByCol.has(node.col)) nodesByCol.set(node.col, [])
+    nodesByCol.get(node.col).push(node)
+  }
+  for (const [, nodes] of nodesByCol) {
+    nodes.sort((a, b) => a.y0 - b.y0) // preserve d3's ordering
+    const totalH = nodes.length * nodeH + (nodes.length - 1) * nodePad
+    const startY = Math.max(0, (innerHeight - totalH) / 2)
+    nodes.forEach((node, i) => {
+      node.y0 = startY + i * (nodeH + nodePad)
+      node.y1 = node.y0 + nodeH
+    })
+  }
+
+  // Recompute link y-positions after repositioning
+  layout.update(graph)
 
   const svg = d3.select(chartEl).append('svg')
     .attr('viewBox', `0 0 ${width} ${height}`).attr('width', '100%').style('display', 'block')
@@ -338,8 +353,8 @@ function drawFlow(flowName) {
       return `M${x0},${d.y0} C${mx},${d.y0} ${mx},${d.y1} ${x1},${d.y1}`
     })
     .attr('stroke', d => `url(#${d.gid})`)
-    .attr('stroke-width', d => Math.max(1.5, d.width))
-    .attr('opacity', 0.45).style('cursor', 'pointer')
+    .attr('stroke-width', d => Math.max(4, d.width))
+    .attr('opacity', 0.5).style('cursor', 'pointer')
     .on('mouseover', function (ev, d) { d3.select(this).attr('opacity', 0.85); showTip(ev, `${d.source.name} → ${d.target.name}`, d.hint || '') })
     .on('mousemove', moveTip)
     .on('mouseout', function () { d3.select(this).attr('opacity', 0.45); hideTip() })
@@ -367,7 +382,7 @@ function drawFlow(flowName) {
       showTip(ev, d.name, d.hint || '')
     })
     .on('mousemove', moveTip)
-    .on('mouseout', function () { linkSel.attr('opacity', 0.45); hideTip() })
+    .on('mouseout', function () { linkSel.attr('opacity', 0.5); hideTip() })
 
   nodeSel.append('rect').attr('x', d => d.x0).attr('y', drawnY)
     .attr('width', nodeW).attr('height', drawnH).attr('rx', rx).attr('fill', d => d.color)

@@ -60,6 +60,25 @@ export class BetterSQLiteService {
   private dbPath: string
   private _isInitialized = false
 
+  // Prepared statement cache — avoids re-parsing SQL on every call
+  // Only caches static SQL strings (no dynamic WHERE clauses with variable placeholders)
+  private stmtCache = new Map<string, Database.Statement>()
+
+  /**
+   * Get a cached prepared statement, or create and cache a new one.
+   * Only use for SQL strings that are identical across calls (static queries).
+   * Do NOT use for dynamically-built SQL (variable IN clauses, optional WHERE parts).
+   */
+  private cachedPrepare(sql: string): Database.Statement {
+    if (!this.db) throw new Error('Database not initialized')
+    let stmt = this.stmtCache.get(sql)
+    if (!stmt) {
+      stmt = this.db.prepare(sql)
+      this.stmtCache.set(sql, stmt)
+    }
+    return stmt
+  }
+
   // Retention limits for unbounded tables
   private static readonly MAX_READ_NOTIFICATIONS = 500
   private static readonly MAX_UNREAD_NOTIFICATIONS = 1000
@@ -751,6 +770,7 @@ export class BetterSQLiteService {
    */
   close(): void {
     if (this.db) {
+      this.stmtCache.clear()
       // Optimize database before closing
       this.db.pragma('optimize')
       this.db.close()
@@ -817,8 +837,8 @@ export class BetterSQLiteService {
   getSetting(key: string): string | null {
     if (!this.db) throw new Error('Database not initialized')
 
-    const stmt = this.db.prepare('SELECT value FROM settings WHERE key = ?')
-    const row = stmt.get(key) as { value: string } | undefined
+    const row = this.cachedPrepare('SELECT value FROM settings WHERE key = ?')
+      .get(key) as { value: string } | undefined
 
     if (!row) return null
 
@@ -830,6 +850,57 @@ export class BetterSQLiteService {
     }
 
     return row.value
+  }
+
+  /**
+   * Batch get multiple settings by keys (avoids N individual getSetting calls)
+   */
+  getSettingsBatch(keys: string[]): Record<string, string | null> {
+    if (!this.db) throw new Error('Database not initialized')
+    if (keys.length === 0) return {}
+
+    const placeholders = keys.map(() => '?').join(',')
+    const rows = this.db.prepare(
+      `SELECT key, value FROM settings WHERE key IN (${placeholders})`
+    ).all(...keys) as Array<{ key: string; value: string }>
+
+    const sensitiveKeys = ['plex_token', 'tmdb_api_key', 'musicbrainz_api_token', 'web_sessions']
+    const encryption = getCredentialEncryptionService()
+
+    const result: Record<string, string | null> = {}
+    for (const key of keys) result[key] = null
+    for (const row of rows) {
+      result[row.key] = sensitiveKeys.includes(row.key)
+        ? encryption.decryptSetting(row.key, row.value)
+        : row.value
+    }
+    return result
+  }
+
+  /**
+   * Get all exclusions grouped by type (avoids N individual getExclusions calls)
+   */
+  getExclusionsByTypes(types: string[]): Record<string, Array<{
+    id: number; exclusion_type: string; reference_id: number | null
+    reference_key: string | null; parent_key: string | null; title: string | null; created_at: string
+  }>> {
+    if (!this.db) throw new Error('Database not initialized')
+    if (types.length === 0) return {}
+
+    const placeholders = types.map(() => '?').join(',')
+    const rows = this.db.prepare(
+      `SELECT * FROM exclusions WHERE exclusion_type IN (${placeholders}) ORDER BY created_at DESC`
+    ).all(...types) as Array<{
+      id: number; exclusion_type: string; reference_id: number | null
+      reference_key: string | null; parent_key: string | null; title: string | null; created_at: string
+    }>
+
+    const result: Record<string, typeof rows> = {}
+    for (const type of types) result[type] = []
+    for (const row of rows) {
+      result[row.exclusion_type]?.push(row)
+    }
+    return result
   }
 
   /**
@@ -2654,7 +2725,7 @@ export class BetterSQLiteService {
     if (!this.db) throw new Error('Database not initialized')
 
     // Check existing tier to detect upgrades (tier changes and within-tier level improvements)
-    const existing = this.db.prepare(
+    const existing = this.cachedPrepare(
       'SELECT quality_tier, tier_quality, previous_quality_tier, upgraded_at, settings_hash FROM quality_scores WHERE media_item_id = ?'
     ).get(score.media_item_id) as { quality_tier: string; tier_quality: string | null; previous_quality_tier: string | null; upgraded_at: string | null; settings_hash: string | null } | undefined
 
@@ -2706,7 +2777,7 @@ export class BetterSQLiteService {
       }
     }
 
-    const stmt = this.db.prepare(`
+    this.cachedPrepare(`
       INSERT INTO quality_scores (
         media_item_id, quality_tier, tier_quality, tier_score,
         bitrate_tier_score, audio_tier_score, overall_score,
@@ -2732,9 +2803,7 @@ export class BetterSQLiteService {
         upgraded_at = excluded.upgraded_at,
         settings_hash = excluded.settings_hash,
         updated_at = datetime('now')
-    `)
-
-    stmt.run(
+    `).run(
       score.media_item_id,
       score.quality_tier,
       score.tier_quality,
@@ -2760,8 +2829,31 @@ export class BetterSQLiteService {
   getQualityScore(mediaItemId: number): QualityScore | null {
     if (!this.db) throw new Error('Database not initialized')
 
-    const stmt = this.db.prepare('SELECT * FROM quality_scores WHERE media_item_id = ?')
-    return (stmt.get(mediaItemId) as QualityScore) || null
+    return (this.cachedPrepare('SELECT * FROM quality_scores WHERE media_item_id = ?')
+      .get(mediaItemId) as QualityScore) || null
+  }
+
+  /**
+   * Batch get quality scores for multiple media items (avoids N+1 queries)
+   */
+  getQualityScoresByMediaIds(mediaItemIds: number[]): Map<number, QualityScore> {
+    if (!this.db) throw new Error('Database not initialized')
+    if (mediaItemIds.length === 0) return new Map()
+
+    const result = new Map<number, QualityScore>()
+    // SQLite has a variable limit (~999), process in chunks
+    const chunkSize = 500
+    for (let i = 0; i < mediaItemIds.length; i += chunkSize) {
+      const chunk = mediaItemIds.slice(i, i + chunkSize)
+      const placeholders = chunk.map(() => '?').join(',')
+      const rows = this.db.prepare(
+        `SELECT * FROM quality_scores WHERE media_item_id IN (${placeholders})`
+      ).all(...chunk) as QualityScore[]
+      for (const row of rows) {
+        result.set(row.media_item_id, row)
+      }
+    }
+    return result
   }
 
   // ============================================================================

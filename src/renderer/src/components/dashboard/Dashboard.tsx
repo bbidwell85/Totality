@@ -20,6 +20,7 @@ import {
 import { applyCollectionFilters, applySeriesFilters, applyArtistFilters } from '../../utils/completenessFilters'
 import { AnimatedNumber } from '../ui/AnimatedNumber'
 import { UpgradeSankey, usePipelineData } from './pipeline'
+import type { PipelineSnapshot } from './pipeline'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Input, Select } from '../ui/Input'
@@ -219,6 +220,99 @@ export function Dashboard({
   const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const requestIdRef = useRef(0)
 
+  // Use ref for snapshot to avoid loadDashboardData re-creating on every snapshot change
+  const snapshotRef = useRef(pipelineData.snapshot)
+  snapshotRef.current = pipelineData.snapshot
+
+  // Apply pipeline snapshot data — called when snapshot updates or exclusions change
+  const applySnapshotData = useCallback((
+    snap: PipelineSnapshot,
+    exclusions: Record<string, Array<{ parent_key: string | null; reference_key: string | null; reference_id: number | null }>>,
+    settings: { upgSort: string; collSort: string; serSort: string; artSort: string; personSort: string; theatricalCutoff: string | null; epsEnabled: boolean; singlesEnabled: boolean },
+    artistsData: ArtistCompletenessData[],
+  ) => {
+    const { upgSort, collSort, serSort, artSort, theatricalCutoff, epsEnabled, singlesEnabled } = settings
+    const effectiveUpgSort = upgSort || 'quality'
+    const effectiveCollSort = (collSort as 'completeness' | 'name' | 'recent') || 'completeness'
+    const effectiveSerSort = (serSort as 'completeness' | 'name' | 'recent') || 'completeness'
+    const effectiveArtSort = (artSort as 'completeness' | 'name') || 'completeness'
+
+    // Build exclusion lookup sets from batched result
+    const collectionExclusions = exclusions['collection_movie'] || []
+    const seriesExclusions = exclusions['series_episode'] || []
+    const artistExclusions = exclusions['artist_album'] || []
+    const upgradeExclusions = exclusions['media_upgrade'] || []
+    const personMovieExclusions = exclusions['person_movie'] || []
+
+    const excludedCollectionMovies = new Set(collectionExclusions.map(e => `${e.parent_key}:${e.reference_key}`))
+    const excludedSeriesEpisodes = new Set(seriesExclusions.map(e => `${e.parent_key}:${e.reference_key}`))
+    const excludedArtistAlbums = new Set(artistExclusions.map(e => `${e.parent_key}:${e.reference_key}`))
+    const excludedUpgradeIds = new Set(upgradeExclusions.map(e => e.reference_id))
+    const excludedPersonMovies = new Set(personMovieExclusions.map(e => `${e.parent_key}:${e.reference_key}`))
+    setExcludedPersonMovieSet(excludedPersonMovies)
+
+    // Split upgrades by type (pipeline snapshot combines movies + episodes)
+    const movieUpgradeData = snap.upgrades.filter((i: { type?: string }) => i.type === 'movie') as MediaItem[]
+    const tvUpgradeData = snap.upgrades.filter((i: { type?: string }) => i.type === 'episode') as MediaItem[]
+    const musicUpgradeData = snap.musicUpgrades as unknown as MusicAlbumUpgrade[]
+
+    // Sort and filter upgrades
+    const sortUpgrades = <T extends { tier_score?: number; title: string; id: number }>(items: T[]): T[] => items.sort((a, b) => {
+      if (effectiveUpgSort === 'quality') return (a.tier_score ?? 100) - (b.tier_score ?? 100)
+      if (effectiveUpgSort === 'recent') return (((b as unknown as Record<string, string>).created_at) || '').localeCompare(((a as unknown as Record<string, string>).created_at) || '')
+      if (effectiveUpgSort === 'watch_priority') {
+        const pcA = ((a as unknown as Record<string, number>).play_count || 0)
+        const pcB = ((b as unknown as Record<string, number>).play_count || 0)
+        if (pcA > 0 || pcB > 0) {
+          const scoreA = (100 - (a.tier_score ?? 100)) * Math.log2(pcA + 2)
+          const scoreB = (100 - (b.tier_score ?? 100)) * Math.log2(pcB + 2)
+          if (scoreA !== scoreB) return scoreB - scoreA
+        }
+        if (pcA !== pcB) return pcB - pcA
+        return (a.tier_score ?? 100) - (b.tier_score ?? 100)
+      }
+      return a.title.localeCompare(b.title)
+    })
+    setMovieUpgrades(sortUpgrades(movieUpgradeData.filter(m => !excludedUpgradeIds.has(m.id))))
+    setTvUpgrades(sortUpgrades(tvUpgradeData.filter(e => !excludedUpgradeIds.has(e.id))))
+    setMusicUpgrades(sortUpgrades((musicUpgradeData || []).filter(m => !excludedUpgradeIds.has(m.id))))
+
+    // Filter completeness data from snapshot
+    const collectionsData = snap.collIncomplete as unknown as MovieCollectionData[]
+    const seriesData = snap.serIncomplete as unknown as SeriesCompletenessData[]
+
+    const filteredCollections = collectionsData
+      .map(c => applyCollectionFilters(c, excludedCollectionMovies, theatricalCutoff))
+      .filter(c => c.total_movies > 1 && c.completeness_percentage < 100)
+      .sort((a, b) => {
+        if (effectiveCollSort === 'completeness') return b.completeness_percentage - a.completeness_percentage
+        if (effectiveCollSort === 'recent') return (((b as unknown as Record<string, string>).created_at) || '').localeCompare(((a as unknown as Record<string, string>).created_at) || '')
+        return a.collection_name.localeCompare(b.collection_name)
+      })
+    setCollections(filteredCollections)
+
+    const sortedSeries = seriesData
+      .map(s => applySeriesFilters(s, excludedSeriesEpisodes))
+      .filter(s => s.completeness_percentage < 100)
+      .sort((a, b) => {
+        if (effectiveSerSort === 'completeness') return b.completeness_percentage - a.completeness_percentage
+        if (effectiveSerSort === 'recent') return (((b as unknown as Record<string, string>).created_at) || '').localeCompare(((a as unknown as Record<string, string>).created_at) || '')
+        return a.series_title.localeCompare(b.series_title)
+      })
+    setSeries(sortedSeries)
+
+    const incompleteArtists = (artistsData || [])
+      .map(a => applyArtistFilters(a, excludedArtistAlbums, epsEnabled, singlesEnabled))
+      .filter(a => a.completeness_percentage < 100)
+      .sort((a, b) => {
+        if (effectiveArtSort === 'completeness') return b.completeness_percentage - a.completeness_percentage
+        return a.artist_name.localeCompare(b.artist_name)
+      })
+    setArtists(incompleteArtists)
+
+    setMediaIssues(snap.mediaIssues as typeof mediaIssues)
+  }, [])
+
   const loadDashboardData = useCallback(async () => {
     // Only show loading skeleton on initial load — subsequent refreshes update in-place
     if (!hasLoadedOnce.current) setIsLoading(true)
@@ -237,30 +331,33 @@ export function Dashboard({
         return fallback
       }
 
-      // --- Tier 1: Critical — settings + bento card stats (render skeleton immediately) ---
+      // --- Tier 1: Critical — batched settings + bento card stats ---
       const tier1 = await Promise.allSettled([
-        // Settings (0-7)
-        window.electronAPI.getSetting(SETTING_KEYS.completeness_include_eps),
-        window.electronAPI.getSetting(SETTING_KEYS.completeness_include_singles),
-        window.electronAPI.getSetting(SETTING_KEYS.dashboard_upgrade_sort),
-        window.electronAPI.getSetting(SETTING_KEYS.dashboard_collection_sort),
-        window.electronAPI.getSetting(SETTING_KEYS.dashboard_series_sort),
-        window.electronAPI.getSetting(SETTING_KEYS.dashboard_artist_sort),
-        window.electronAPI.getSetting(SETTING_KEYS.dashboard_person_sort),
-        window.electronAPI.getSetting(SETTING_KEYS.collection_theatrical_lag_days),
-        // Bento card stats (8-9)
+        // Batched settings (1 call instead of 8)
+        window.electronAPI.getSettingsBatch([
+          SETTING_KEYS.completeness_include_eps,
+          SETTING_KEYS.completeness_include_singles,
+          SETTING_KEYS.dashboard_upgrade_sort,
+          SETTING_KEYS.dashboard_collection_sort,
+          SETTING_KEYS.dashboard_series_sort,
+          SETTING_KEYS.dashboard_artist_sort,
+          SETTING_KEYS.dashboard_person_sort,
+          SETTING_KEYS.collection_theatrical_lag_days,
+        ]),
+        // Bento card stats
         window.electronAPI.getLibraryStats(sourceId),
         window.electronAPI.musicGetStats(sourceId),
       ])
 
-      const epsSettingVal = val(tier1[0], null)
-      const singlesSettingVal = val(tier1[1], null)
-      const upgSort = val(tier1[2], null)
-      const collSort = val(tier1[3], null)
-      const serSort = val(tier1[4], null)
-      const artSort = val(tier1[5], null)
-      const personSort = val(tier1[6], null) as string | null
-      const lagDaysVal = val(tier1[7], null) as string | null
+      const settingsBatch = val(tier1[0], {}) as Record<string, string | null>
+      const epsSettingVal = settingsBatch[SETTING_KEYS.completeness_include_eps] ?? null
+      const singlesSettingVal = settingsBatch[SETTING_KEYS.completeness_include_singles] ?? null
+      const upgSort = settingsBatch[SETTING_KEYS.dashboard_upgrade_sort] ?? null
+      const collSort = settingsBatch[SETTING_KEYS.dashboard_collection_sort] ?? null
+      const serSort = settingsBatch[SETTING_KEYS.dashboard_series_sort] ?? null
+      const artSort = settingsBatch[SETTING_KEYS.dashboard_artist_sort] ?? null
+      const personSort = settingsBatch[SETTING_KEYS.dashboard_person_sort] ?? null
+      const lagDaysVal = settingsBatch[SETTING_KEYS.collection_theatrical_lag_days] ?? null
 
       const epsEnabled = epsSettingVal !== 'false'
       const singlesEnabled = singlesSettingVal !== 'false'
@@ -283,107 +380,39 @@ export function Dashboard({
       // Discard if a newer request has started
       if (requestId !== requestIdRef.current) return
 
-      setLibraryStats(val(tier1[8], null) as typeof libraryStats)
-      setMusicStats(val(tier1[9], null) as typeof musicStats)
+      setLibraryStats(val(tier1[1], null) as typeof libraryStats)
+      setMusicStats(val(tier1[2], null) as typeof musicStats)
 
       // Show UI with stats — remove skeleton
       setIsLoading(false)
       hasLoadedOnce.current = true
 
-      // --- Tier 2: Secondary — upgrade lists, completeness, exclusions ---
+      // --- Tier 2: Batched exclusions + artist completeness (only data not in pipeline snapshot) ---
       const tier2 = await Promise.allSettled([
-        // Upgrade data (0-2)
-        window.electronAPI.getMediaItems({ needsUpgrade: true, type: 'movie', sortBy: 'tier_score', sortOrder: 'asc', sourceId }),
-        window.electronAPI.getMediaItems({ needsUpgrade: true, type: 'episode', sortBy: 'tier_score', sortOrder: 'asc', sourceId }),
-        window.electronAPI.musicGetAlbumsNeedingUpgrade(undefined, sourceId),
-        // Completeness data (3-5)
-        window.electronAPI.collectionsGetIncomplete(sourceId),
-        window.electronAPI.seriesGetIncomplete(sourceId),
+        // Batched exclusions (1 call instead of 5)
+        window.electronAPI.getExclusionsByTypes([
+          'collection_movie', 'series_episode', 'artist_album', 'media_upgrade', 'person_movie',
+        ]),
+        // Artist completeness — not in pipeline snapshot
         window.electronAPI.musicGetAllArtistCompleteness(sourceId),
-        // Exclusions (6-10)
-        window.electronAPI.getExclusions('collection_movie'),
-        window.electronAPI.getExclusions('series_episode'),
-        window.electronAPI.getExclusions('artist_album'),
-        window.electronAPI.getExclusions('media_upgrade'),
-        window.electronAPI.getExclusions('person_movie'),
       ])
 
-      const movieUpgradeData = val(tier2[0], []) as MediaItem[]
       if (requestId !== requestIdRef.current) return
-      const tvUpgradeData = val(tier2[1], []) as MediaItem[]
-      const musicUpgradeData = val(tier2[2], []) as MusicAlbumUpgrade[]
-      const collectionsData = val(tier2[3], []) as MovieCollectionData[]
-      const seriesData = val(tier2[4], []) as SeriesCompletenessData[]
-      const artistsData = val(tier2[5], []) as ArtistCompletenessData[]
+      const exclusions = val(tier2[0], {}) as Record<string, Array<{ parent_key: string | null; reference_key: string | null; reference_id: number | null }>>
+      const artistsData = val(tier2[1], []) as ArtistCompletenessData[]
 
-      const collectionExclusions = val(tier2[6], []) as Array<{ parent_key: string | null; reference_key: string | null; reference_id: number | null }>
-      const seriesExclusions = val(tier2[7], []) as Array<{ parent_key: string | null; reference_key: string | null; reference_id: number | null }>
-      const artistExclusions = val(tier2[8], []) as Array<{ parent_key: string | null; reference_key: string | null; reference_id: number | null }>
-      const upgradeExclusions = val(tier2[9], []) as Array<{ parent_key: string | null; reference_key: string | null; reference_id: number | null }>
-      const personMovieExclusions = val(tier2[10], []) as Array<{ parent_key: string | null; reference_key: string | null }>
+      // Apply upgrade/completeness data from pipeline snapshot (avoids 6 redundant IPC calls)
+      // usePipelineData already fetches: upgrades, musicUpgrades, collIncomplete, serIncomplete, mediaIssues
+      const snap = snapshotRef.current
+      if (snap) {
+        applySnapshotData(snap, exclusions, {
+          upgSort: effectiveUpgSort, collSort: effectiveCollSort, serSort: effectiveSerSort,
+          artSort: effectiveArtSort, personSort: effectivePersonSort, theatricalCutoff,
+          epsEnabled, singlesEnabled,
+        }, artistsData)
+      }
 
-      // Build exclusion lookup sets
-      const excludedCollectionMovies = new Set(collectionExclusions.map(e => `${e.parent_key}:${e.reference_key}`))
-      const excludedSeriesEpisodes = new Set(seriesExclusions.map(e => `${e.parent_key}:${e.reference_key}`))
-      const excludedArtistAlbums = new Set(artistExclusions.map(e => `${e.parent_key}:${e.reference_key}`))
-      const excludedUpgradeIds = new Set(upgradeExclusions.map(e => e.reference_id))
-      const excludedPersonMovies = new Set(personMovieExclusions.map(e => `${e.parent_key}:${e.reference_key}`))
-      setExcludedPersonMovieSet(excludedPersonMovies)
-
-      // Filter and sort upgrades, excluding dismissed items
-      const sortUpgrades = <T extends { tier_score?: number; title: string; id: number }>(items: T[]): T[] => items.sort((a, b) => {
-        if (effectiveUpgSort === 'quality') return (a.tier_score ?? 100) - (b.tier_score ?? 100)
-        if (effectiveUpgSort === 'recent') return (((b as unknown as Record<string, string>).created_at) || '').localeCompare(((a as unknown as Record<string, string>).created_at) || '')
-        if (effectiveUpgSort === 'watch_priority') {
-          const pcA = ((a as unknown as Record<string, number>).play_count || 0)
-          const pcB = ((b as unknown as Record<string, number>).play_count || 0)
-          // Primary: items with play count first, sorted by weighted score
-          if (pcA > 0 || pcB > 0) {
-            const scoreA = (100 - (a.tier_score ?? 100)) * Math.log2(pcA + 2)
-            const scoreB = (100 - (b.tier_score ?? 100)) * Math.log2(pcB + 2)
-            if (scoreA !== scoreB) return scoreB - scoreA
-          }
-          // Tiebreaker: watched items above unwatched, then by quality
-          if (pcA !== pcB) return pcB - pcA
-          return (a.tier_score ?? 100) - (b.tier_score ?? 100)
-        }
-        return a.title.localeCompare(b.title)
-      })
-      setMovieUpgrades(sortUpgrades(movieUpgradeData.filter(m => !excludedUpgradeIds.has(m.id))))
-      setTvUpgrades(sortUpgrades(tvUpgradeData.filter(e => !excludedUpgradeIds.has(e.id))))
-      setMusicUpgrades(sortUpgrades((musicUpgradeData || []).filter(m => !excludedUpgradeIds.has(m.id))))
-
-      // Filter collections, series, and artists using shared utility functions
-      const filteredCollections = collectionsData
-        .map(c => applyCollectionFilters(c, excludedCollectionMovies, theatricalCutoff))
-        .filter(c => c.total_movies > 1 && c.completeness_percentage < 100)
-        .sort((a, b) => {
-          if (effectiveCollSort === 'completeness') return b.completeness_percentage - a.completeness_percentage
-          if (effectiveCollSort === 'recent') return (((b as unknown as Record<string, string>).created_at) || '').localeCompare(((a as unknown as Record<string, string>).created_at) || '')
-          return a.collection_name.localeCompare(b.collection_name)
-        })
-      setCollections(filteredCollections)
-
-      const sortedSeries = seriesData
-        .map(s => applySeriesFilters(s, excludedSeriesEpisodes))
-        .filter(s => s.completeness_percentage < 100)
-        .sort((a, b) => {
-          if (effectiveSerSort === 'completeness') return b.completeness_percentage - a.completeness_percentage
-          if (effectiveSerSort === 'recent') return (((b as unknown as Record<string, string>).created_at) || '').localeCompare(((a as unknown as Record<string, string>).created_at) || '')
-          return a.series_title.localeCompare(b.series_title)
-        })
-      setSeries(sortedSeries)
-
-      const incompleteArtists = (artistsData || [])
-        .map(a => applyArtistFilters(a, excludedArtistAlbums, epsEnabled, singlesEnabled))
-        .filter(a => a.completeness_percentage < 100)
-        .sort((a, b) => {
-          if (effectiveArtSort === 'completeness') return b.completeness_percentage - a.completeness_percentage
-          return a.artist_name.localeCompare(b.artist_name)
-        })
-      setArtists(incompleteArtists)
-
-      // --- Tier 3: Optional — analytics, filmography, extra bento cards ---
+      // --- Tier 3: Analytics, filmography, extra bento cards ---
       const snapshotType = hasMovies || hasTV ? 'video' : 'music'
       const tier3 = await Promise.allSettled([
         window.electronAPI.getDuplicateMedia(sourceId),
@@ -394,7 +423,6 @@ export function Dashboard({
         window.electronAPI.seriesGetStats(sourceId),
         window.electronAPI.qualityGetDistribution(sourceId),
         window.electronAPI.qualityGetSnapshots(undefined, snapshotType),
-        window.electronAPI.getMediaIssues(sourceId),
       ])
 
       if (requestId !== requestIdRef.current) return
@@ -410,7 +438,6 @@ export function Dashboard({
       setSeriesStatsData(val(tier3[5], null) as typeof _seriesStatsData)
       setQualityDistribution(val(tier3[6], null) as typeof qualityDistribution)
       setQualitySnapshots(val(tier3[7], []) as typeof qualitySnapshots)
-      setMediaIssues(val(tier3[8], []) as typeof mediaIssues)
 
       // If most IPC calls failed, show connection error instead of misleading "all caught up"
       if (failCount >= 5) {
@@ -423,7 +450,8 @@ export function Dashboard({
       setIsLoading(false)
       hasLoadedOnce.current = true
     }
-  }, [activeSourceId, hasMovies, hasTV, hasMusic])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- snapshotRef is stable; event listeners trigger reloads
+  }, [activeSourceId, hasMovies, hasTV, hasMusic, applySnapshotData])
 
   // Debounced reload coalesces rapid event-driven refreshes (300ms)
   const debouncedReload = useCallback(() => {
@@ -468,11 +496,8 @@ export function Dashboard({
     return () => window.removeEventListener('exclusions-changed', handler)
   }, [debouncedReload])
 
-  useEffect(() => {
-    const handler = () => debouncedReload()
-    window.addEventListener('wishlist-changed', handler)
-    return () => window.removeEventListener('wishlist-changed', handler)
-  }, [debouncedReload])
+  // wishlist-changed: usePipelineData handles its own reload — Dashboard refreshes
+  // via the next library:updated or scan:completed event (no separate listener needed)
 
   const parseMissingMovies = useCallback((collection: MovieCollectionData): MissingMovie[] =>
     collection.missing_movies || [], [])

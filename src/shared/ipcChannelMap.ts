@@ -63,6 +63,7 @@ export const RPC_CHANNEL_MAP: Record<string, string> = {
   countTVEpisodes: 'db:countTVEpisodes',
   getLetterOffset: 'db:getLetterOffset',
   getMediaItemById: 'db:getMediaItemById',
+  getMediaItemsByTmdbIds: 'db:getMediaItemsByTmdbIds',
   upsertMediaItem: 'db:upsertMediaItem',
   deleteMediaItem: 'db:deleteMediaItem',
   getMediaItemVersions: 'db:getMediaItemVersions',
@@ -175,6 +176,10 @@ export const RPC_CHANNEL_MAP: Record<string, string> = {
   // Search
   mediaSearch: 'media:search',
   mediaCheckOwnership: 'media:checkOwnership',
+
+  // Batch operations
+  getSettingsBatch: 'db:getSettingsBatch',
+  getExclusionsByTypes: 'db:getExclusionsByTypes',
 
   // Exclusions
   addExclusion: 'db:addExclusion',

@@ -228,8 +228,8 @@ export function registerQualityHandlers() {
       const musicUpgraded = db.getRecentlyUpgradedMusic(UPGRADE_WINDOW_DAYS, validSourceId)
       const missingWishlistActive = db.getWishlistItems({ reason: 'missing', status: 'active' })
       const missingWishlistCompleted = db.getWishlistItems({ reason: 'missing', status: 'completed' })
-      const collIncomplete = db.getMovieCollections(validSourceId).filter((c: { completeness_percentage?: number }) => (c.completeness_percentage ?? 100) < 100)
-      const serIncomplete = db.getSeriesCompleteness(validSourceId).filter((s: { completeness_percentage?: number }) => (s.completeness_percentage ?? 100) < 100)
+      const collIncomplete = db.getIncompleteMovieCollections(validSourceId)
+      const serIncomplete = db.getIncompleteSeries(validSourceId)
       const mediaIssues = db.getMediaIssues(validSourceId)
 
       return {

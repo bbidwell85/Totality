@@ -260,12 +260,10 @@ export function useLibraryEventListeners({
         markLibraryAsNew(`${data.sourceId}:${data.libraryId}`, data.itemsAdded)
       }
 
-      // Reload library data after scan completes with changes
+      // Reload library data after scan completes with changes (debounced via handleLibraryUpdate)
       if (data.itemsAdded > 0 || data.itemsUpdated > 0 || ((data as { itemsRemoved?: number })?.itemsRemoved ?? 0) > 0) {
-        loadMedia()
-        loadCompletenessData()
-        loadMusicData()
-        loadMusicCompletenessData()
+        handleLibraryUpdate({ type: 'media', sourceId: data.sourceId })
+        handleLibraryUpdate({ type: 'music', sourceId: data.sourceId })
       }
     })
 

@@ -10,11 +10,21 @@ export interface PipelineModel {
   missing: PipelineResult
 }
 
+/** Raw snapshot data from pipeline:getSnapshot — shared with Dashboard to avoid double-fetching */
+export interface PipelineSnapshot {
+  upgrades: AnyItem[]
+  musicUpgrades: AnyItem[]
+  collIncomplete: AnyItem[]
+  serIncomplete: AnyItem[]
+  mediaIssues: AnyItem[]
+}
+
 export function usePipelineData(sourceId?: string) {
   const { effectiveIsDark } = useTheme()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [rawData, setRawData] = useState<AnyItem | null>(null)
+  const [snapshot, setSnapshot] = useState<PipelineSnapshot | null>(null)
   const requestRef = useRef(0)
 
   const loadData = useCallback(async () => {
@@ -24,10 +34,19 @@ export function usePipelineData(sourceId?: string) {
     try {
       // Single IPC call — all 11 queries run synchronously in the main process
       // for a guaranteed consistent snapshot (no interleaving with scans/mutations)
-      const snapshot = await window.electronAPI.pipelineGetSnapshot(sourceId)
+      const snap = await window.electronAPI.pipelineGetSnapshot(sourceId)
       if (request !== requestRef.current) return
 
-      const missingCollectionItems = arr(snapshot.collIncomplete).flatMap((c: AnyItem) =>
+      const upgrades = arr(snap.upgrades)
+      const musicUpgrades = arr(snap.musicUpgrades)
+      const collIncomplete = arr(snap.collIncomplete)
+      const serIncomplete = arr(snap.serIncomplete)
+      const mediaIssues = arr(snap.mediaIssues)
+
+      // Store raw snapshot for Dashboard consumption (avoids double-fetching)
+      setSnapshot({ upgrades, musicUpgrades, collIncomplete, serIncomplete, mediaIssues })
+
+      const missingCollectionItems = collIncomplete.flatMap((c: AnyItem) =>
         parseList(c.missing_movies).map(m => ({
           id: `col_${m.tmdb_id}`,
           tmdb_id: m.tmdb_id,
@@ -38,7 +57,7 @@ export function usePipelineData(sourceId?: string) {
           type: 'movie',
           source: 'collection',
         })))
-      const missingSeriesItems = arr(snapshot.serIncomplete).flatMap((s: AnyItem) =>
+      const missingSeriesItems = serIncomplete.flatMap((s: AnyItem) =>
         parseList(s.missing_episodes).map(e => ({
           id: `ser_${s.series_title}_S${e.season_number}E${e.episode_number}`,
           title: e.title || `S${e.season_number}E${e.episode_number}`,
@@ -52,14 +71,14 @@ export function usePipelineData(sourceId?: string) {
         })))
 
       setRawData({
-        upgrades: arr(snapshot.upgrades),
-        upgradeWishlist: arr(snapshot.upgradeWishlist),
-        upgraded: arr(snapshot.upgraded),
-        musicUpgrades: arr(snapshot.musicUpgrades),
-        musicUpgraded: arr(snapshot.musicUpgraded),
-        mediaIssues: arr(snapshot.mediaIssues),
-        missingWishlistActive: arr(snapshot.missingWishlistActive),
-        missingWishlistCompleted: arr(snapshot.missingWishlistCompleted),
+        upgrades,
+        upgradeWishlist: arr(snap.upgradeWishlist),
+        upgraded: arr(snap.upgraded),
+        musicUpgrades,
+        musicUpgraded: arr(snap.musicUpgraded),
+        mediaIssues,
+        missingWishlistActive: arr(snap.missingWishlistActive),
+        missingWishlistCompleted: arr(snap.missingWishlistCompleted),
         missingCollectionItems,
         missingSeriesItems,
         collectionGaps: missingCollectionItems.length,
@@ -69,6 +88,7 @@ export function usePipelineData(sourceId?: string) {
       if (request !== requestRef.current) return
       console.error('Pipeline load error:', err)
       setRawData(null)
+      setSnapshot(null)
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       if (request === requestRef.current) setLoading(false)
@@ -106,5 +126,5 @@ export function usePipelineData(sourceId?: string) {
     return { upgrade: buildUpgrade(rawData, effectiveIsDark), missing: buildMissing(rawData, effectiveIsDark) }
   }, [rawData, effectiveIsDark])
 
-  return { model, loading, error, reload: loadData }
+  return { model, snapshot, loading, error, reload: loadData }
 }

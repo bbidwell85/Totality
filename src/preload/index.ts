@@ -149,6 +149,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getLetterOffset: (params: { table: 'movies' | 'tvshows' | 'artists' | 'albums'; letter: string; sourceId?: string; libraryId?: string }) =>
     ipcRenderer.invoke('db:getLetterOffset', params),
   getMediaItemById: (id: number) => ipcRenderer.invoke('db:getMediaItemById', id),
+  getMediaItemsByTmdbIds: (tmdbIds: string[]) => ipcRenderer.invoke('db:getMediaItemsByTmdbIds', tmdbIds),
   upsertMediaItem: (item: unknown) => ipcRenderer.invoke('db:upsertMediaItem', item),
   deleteMediaItem: (id: number) => ipcRenderer.invoke('db:deleteMediaItem', id),
   getMediaItemVersions: (mediaItemId: number) => ipcRenderer.invoke('db:getMediaItemVersions', mediaItemId),
@@ -161,6 +162,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Database - Settings
   getSetting: (key: string) => ipcRenderer.invoke('db:getSetting', key),
+  getSettingsBatch: (keys: string[]) => ipcRenderer.invoke('db:getSettingsBatch', keys),
   setSetting: (key: string, value: string) => ipcRenderer.invoke('db:setSetting', key, value),
   getAllSettings: () => ipcRenderer.invoke('db:getAllSettings'),
 
@@ -345,6 +347,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   removeExclusion: (id: number) => ipcRenderer.invoke('db:removeExclusion', id),
   getExclusions: (exclusionType?: string, parentKey?: string) =>
     ipcRenderer.invoke('db:getExclusions', exclusionType, parentKey),
+  getExclusionsByTypes: (types: string[]) =>
+    ipcRenderer.invoke('db:getExclusionsByTypes', types),
 
   // ============================================================================
   // WISHLIST / SHOPPING LIST
@@ -766,6 +770,7 @@ export interface ElectronAPI {
   countTVEpisodes: (filters?: unknown) => Promise<number>
   getLetterOffset: (params: { table: 'movies' | 'tvshows' | 'artists' | 'albums'; letter: string; sourceId?: string; libraryId?: string }) => Promise<number>
   getMediaItemById: (id: number) => Promise<unknown | null>
+  getMediaItemsByTmdbIds: (tmdbIds: string[]) => Promise<Array<{ id: number; title: string; year?: number; poster_url?: string; tmdb_id?: string; type?: string }>>
   upsertMediaItem: (item: unknown) => Promise<number>
   deleteMediaItem: (id: number) => Promise<boolean>
   getMediaItemVersions: (mediaItemId: number) => Promise<unknown[]>
@@ -777,6 +782,7 @@ export interface ElectronAPI {
 
   // Database - Settings
   getSetting: (key: string) => Promise<string | null>
+  getSettingsBatch: (keys: string[]) => Promise<Record<string, string | null>>
   setSetting: (key: string, value: string) => Promise<boolean>
   getAllSettings: () => Promise<Record<string, string>>
 
@@ -1066,6 +1072,10 @@ export interface ElectronAPI {
     id: number; exclusion_type: string; reference_id: number | null; reference_key: string | null
     parent_key: string | null; title: string | null; created_at: string
   }>>
+  getExclusionsByTypes: (types: string[]) => Promise<Record<string, Array<{
+    id: number; exclusion_type: string; reference_id: number | null; reference_key: string | null
+    parent_key: string | null; title: string | null; created_at: string
+  }>>>
 
   // ============================================================================
   // WISHLIST / SHOPPING LIST

@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, type Dispatch, type SetStateAction } from 'react'
+import { useState, useCallback, useEffect, type Dispatch, type SetStateAction } from 'react'
 import type { MediaItem, MovieCollectionData } from '../types'
 
 interface UseCollectionsReturn {
@@ -7,27 +7,23 @@ interface UseCollectionsReturn {
   selectedCollection: MovieCollectionData | null
   setSelectedCollection: Dispatch<SetStateAction<MovieCollectionData | null>>
   getCollectionForMovie: (movie: MediaItem) => MovieCollectionData | undefined
-  getOwnedMoviesForCollection: (collection: MovieCollectionData) => MediaItem[]
   ownedMoviesForSelectedCollection: MediaItem[]
 }
 
 /**
  * Hook to manage movie collection state and lookups
  *
- * Provides functions to find which collection a movie belongs to,
- * and to get owned movies for a collection. Also manages modal state.
- *
- * @param items All media items (used for owned movie lookups)
- * @param movieCollections All movie collections data
- * @returns Collection state, modal controls, and lookup functions
+ * Fetches owned movies for the selected collection via IPC to avoid
+ * relying on paginated items (which may not include all owned movies).
  */
 export function useCollections(
-  items: MediaItem[],
+  _items: MediaItem[],
   movieCollections: MovieCollectionData[]
 ): UseCollectionsReturn {
   // Collection modal state
   const [showCollectionModal, setShowCollectionModal] = useState(false)
   const [selectedCollection, setSelectedCollection] = useState<MovieCollectionData | null>(null)
+  const [ownedMoviesForSelectedCollection, setOwnedMoviesForSelectedCollection] = useState<MediaItem[]>([])
 
   // Get collection data for a movie by checking owned_movie_ids
   const getCollectionForMovie = useCallback(
@@ -38,22 +34,25 @@ export function useCollections(
     [movieCollections]
   )
 
-  // Get owned movies for a collection
-  const getOwnedMoviesForCollection = useCallback(
-    (collection: MovieCollectionData): MediaItem[] => {
-      const ownedIds = new Set(collection.owned_movie_ids || [])
-      return items.filter(
-        (item) => item.type === 'movie' && item.tmdb_id && ownedIds.has(item.tmdb_id)
-      )
-    },
-    [items]
-  )
+  // Fetch owned movies via IPC when a collection is selected
+  useEffect(() => {
+    if (!selectedCollection) {
+      setOwnedMoviesForSelectedCollection([])
+      return
+    }
 
-  // Memoize owned movies for the selected collection to avoid recalculating on every render
-  const ownedMoviesForSelectedCollection = useMemo(() => {
-    if (!selectedCollection) return []
-    return getOwnedMoviesForCollection(selectedCollection)
-  }, [selectedCollection, getOwnedMoviesForCollection])
+    const tmdbIds = selectedCollection.owned_movie_ids || []
+    if (tmdbIds.length === 0) {
+      setOwnedMoviesForSelectedCollection([])
+      return
+    }
+
+    window.electronAPI.getMediaItemsByTmdbIds(tmdbIds).then((items) => {
+      setOwnedMoviesForSelectedCollection(items as MediaItem[])
+    }).catch(() => {
+      setOwnedMoviesForSelectedCollection([])
+    })
+  }, [selectedCollection])
 
   return {
     showCollectionModal,
@@ -61,7 +60,6 @@ export function useCollections(
     selectedCollection,
     setSelectedCollection,
     getCollectionForMovie,
-    getOwnedMoviesForCollection,
     ownedMoviesForSelectedCollection,
   }
 }

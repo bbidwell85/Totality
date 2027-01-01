@@ -104,6 +104,17 @@ export function registerDatabaseHandlers() {
     }
   })
 
+  ipcMain.handle('db:getMediaItemsByTmdbIds', async (_event, tmdbIds: unknown) => {
+    try {
+      const validIds = validateInput(z.array(z.string()), tmdbIds, 'db:getMediaItemsByTmdbIds')
+      const result = db.getMediaItemsByTmdbIds(validIds)
+      return [...result.values()]
+    } catch (error) {
+      console.error('Error getting media items by TMDB IDs:', error)
+      return []
+    }
+  })
+
   ipcMain.handle('db:getMediaItemById', async (_event, id: unknown) => {
     try {
       const validId = validateInput(PositiveIntSchema, id, 'db:getMediaItemById')
@@ -811,9 +822,13 @@ export function registerDatabaseHandlers() {
       const tvIds = items.filter(i => i.type === 'tv').map(i => i.tmdb_id)
       const matched = db.checkOwnershipByTmdbIds(movieIds, tvIds)
 
+      // Batch fetch quality scores for all matched items (avoids N+1)
+      const matchedIds = [...matched.values()].map(item => item.id!).filter(Boolean)
+      const scoreMap = db.getQualityScoresByMediaIds(matchedIds)
+
       const result: Record<string, { quality_tier?: string; tier_quality?: string }> = {}
       for (const [searchId, item] of matched) {
-        const score = db.getQualityScore(item.id!)
+        const score = scoreMap.get(item.id!)
         result[searchId] = {
           quality_tier: score?.quality_tier || undefined,
           tier_quality: score?.tier_quality || undefined,
@@ -822,11 +837,16 @@ export function registerDatabaseHandlers() {
 
       // Title+year fallback for unmatched items (handles cross-type mismatches)
       const unmatched = items.filter(i => !result[i.tmdb_id])
+      const fallbackItems: Array<{ tmdbId: string; mediaId: number }> = []
       for (const item of unmatched) {
         const found = db.findMediaItemByTitle(item.title, item.year)
-        if (found) {
-          const score = db.getQualityScore(found.id!)
-          result[item.tmdb_id] = {
+        if (found) fallbackItems.push({ tmdbId: item.tmdb_id, mediaId: found.id! })
+      }
+      if (fallbackItems.length > 0) {
+        const fallbackScores = db.getQualityScoresByMediaIds(fallbackItems.map(f => f.mediaId))
+        for (const { tmdbId, mediaId } of fallbackItems) {
+          const score = fallbackScores.get(mediaId)
+          result[tmdbId] = {
             quality_tier: score?.quality_tier || undefined,
             tier_quality: score?.tier_quality || undefined,
           }
@@ -880,6 +900,28 @@ export function registerDatabaseHandlers() {
     } catch (error) {
       console.error('Error getting exclusions:', error)
       return []
+    }
+  })
+
+  // Batch settings fetch (avoids N individual getSetting calls)
+  ipcMain.handle('db:getSettingsBatch', async (_event, keys: unknown) => {
+    try {
+      const validKeys = validateInput(z.array(z.string()), keys, 'db:getSettingsBatch')
+      return db.getSettingsBatch(validKeys)
+    } catch (error) {
+      console.error('Error getting settings batch:', error)
+      return {}
+    }
+  })
+
+  // Batch exclusions fetch (avoids N individual getExclusions calls)
+  ipcMain.handle('db:getExclusionsByTypes', async (_event, types: unknown) => {
+    try {
+      const validTypes = validateInput(z.array(z.string()), types, 'db:getExclusionsByTypes')
+      return db.getExclusionsByTypes(validTypes)
+    } catch (error) {
+      console.error('Error getting exclusions by types:', error)
+      return {}
     }
   })
 

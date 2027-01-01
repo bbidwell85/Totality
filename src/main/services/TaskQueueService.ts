@@ -1122,38 +1122,56 @@ export class TaskQueueService {
         }
       } catch (err) { console.error('[TaskQueue] Failed to create issues notification:', err) }
 
-      // Always check wishlist after any task completes
-      getWishlistCompletionService().checkAndComplete().catch((err) => {
-        console.error('[TaskQueue] Wishlist completion check failed:', getErrorMessage(err))
-      })
-
-      // Auto-queue completeness analysis for scanned libraries (only when changes detected)
-      if ((task.type === 'library-scan' || task.type === 'source-scan' || task.type === 'music-scan') &&
-          ((task.result?.itemsAdded || 0) > 0 || (task.result?.itemsUpdated || 0) > 0 || (task.result?.itemsRemoved || 0) > 0)) {
-        this.autoQueueCompleteness(task)
-      }
-
-      // Always run video quality analysis after video scans (records snapshot for trend tracking)
-      if (task.type === 'library-scan' || task.type === 'source-scan') {
-        this.autoRunVideoQualityAnalysisIfNeeded(task)
-      }
+      // Run all post-scan work, then emit a single library:updated when everything completes
+      this.runPostScanWork(task)
     }
   }
 
   /**
-   * Auto-trigger completeness analysis for libraries that were just scanned.
-   * For 'show' libraries → targeted series completeness (only affected series, requires TMDB)
-   * For 'movie' libraries → collection completeness task (requires TMDB)
-   * For 'music' libraries → music quality analysis (no external API required)
+   * Coordinates all post-scan async work (wishlist, completeness, quality analysis)
+   * and emits a single library:updated when all work completes. This replaces the
+   * previous pattern where each operation independently emitted library:updated,
+   * causing 2-4 redundant full reloads on the renderer.
    */
-  private autoQueueCompleteness(task: QueuedTask): void {
+  private runPostScanWork(task: QueuedTask): void {
+    const hasChanges = (task.result?.itemsAdded || 0) > 0 ||
+      (task.result?.itemsUpdated || 0) > 0 || (task.result?.itemsRemoved || 0) > 0
+
+    const promises: Promise<void>[] = []
+
+    // Always check wishlist after any task completes
+    promises.push(
+      getWishlistCompletionService().checkAndComplete().catch((err) => {
+        console.error('[TaskQueue] Wishlist completion check failed:', getErrorMessage(err))
+      })
+    )
+
+    // Auto-queue completeness analysis for scanned libraries (only when changes detected)
+    if ((task.type === 'library-scan' || task.type === 'source-scan' || task.type === 'music-scan') && hasChanges) {
+      promises.push(this.autoQueueCompletenessAsync(task))
+    }
+
+    // Always run video quality analysis after video scans (records snapshot for trend tracking)
+    if (task.type === 'library-scan' || task.type === 'source-scan') {
+      promises.push(this.autoRunVideoQualityAnalysisAsync(task))
+    }
+
+    // Emit a single library:updated after all post-scan work completes
+    Promise.allSettled(promises).then(() => {
+      this.sendLibraryUpdated()
+    })
+  }
+
+  /**
+   * Auto-trigger completeness analysis for libraries that were just scanned.
+   * Returns a Promise — library:updated is emitted by the caller after all post-scan work completes.
+   */
+  private async autoQueueCompletenessAsync(task: QueuedTask): Promise<void> {
     try {
       const db = getDatabase()
 
       if (!task.sourceId) return
 
-      // For library scans, check the specific library type
-      // For source scans, check all libraries for the source
       const libraries = task.libraryId
         ? db.getSourceLibraries(task.sourceId).filter(
             (l: { libraryId: string }) => l.libraryId === task.libraryId
@@ -1163,11 +1181,11 @@ export class TaskQueueService {
           )
 
       const tmdbApiKey = db.getSetting(SETTING_KEYS.tmdb_api_key)
+      const promises: Promise<void>[] = []
 
       for (const lib of libraries) {
         if (lib.libraryType === 'show' && tmdbApiKey) {
-          // Targeted: analyze only series whose episode counts changed
-          this.autoAnalyzeAffectedSeries(task.sourceId, lib.libraryId, lib.libraryName)
+          promises.push(this.autoAnalyzeAffectedSeriesAsync(task.sourceId, lib.libraryId, lib.libraryName))
         } else if (lib.libraryType === 'movie' && tmdbApiKey) {
           const taskId = this.addTask({
             type: 'collection-completeness',
@@ -1177,13 +1195,13 @@ export class TaskQueueService {
           })
           console.log(`[TaskQueue] Auto-queued collection completeness for ${lib.libraryName} (${taskId})`)
         } else if (lib.libraryType === 'music') {
-          // Music quality analysis (already runs after music-scan tasks,
-          // but also needed for library-scan/source-scan of music libraries)
           if (task.type !== 'music-scan') {
-            this.autoRunMusicQualityAnalysis(task.sourceId, lib.libraryName)
+            promises.push(this.autoRunMusicQualityAnalysisAsync(task.sourceId, lib.libraryName))
           }
         }
       }
+
+      await Promise.allSettled(promises)
     } catch (err) {
       console.error('[TaskQueue] Auto-queue completeness failed:', getErrorMessage(err))
     }
@@ -1192,9 +1210,10 @@ export class TaskQueueService {
   /**
    * Run music quality analysis after a non-music-scan updates a music library.
    * (music-scan tasks already run quality analysis inline.)
+   * Returns a Promise — library:updated is emitted by the caller after all post-scan work completes.
    */
-  private autoRunMusicQualityAnalysis(sourceId: string, libraryName: string): void {
-    const doAnalysis = async () => {
+  private async autoRunMusicQualityAnalysisAsync(sourceId: string, libraryName: string): Promise<void> {
+    try {
       const db = getDatabase()
       const { analyzeAlbumQuality } = await import('./MusicQualityAnalyzer')
       console.log(`[TaskQueue] Auto-analyzing music quality for ${libraryName}...`)
@@ -1208,20 +1227,18 @@ export class TaskQueueService {
       }
 
       console.log(`[TaskQueue] Music quality analysis complete for ${libraryName}`)
-      this.sendLibraryUpdated('music')
-    }
-
-    doAnalysis().catch(err => {
+    } catch (err) {
       console.error('[TaskQueue] Auto music quality analysis failed:', getErrorMessage(err))
-    })
+    }
   }
 
   /**
    * Run video quality analysis after movie/show scans if the source has video libraries.
    * Always runs (not gated on changes) to ensure quality snapshots are recorded for trend tracking.
+   * Returns a Promise — library:updated is emitted by the caller after all post-scan work completes.
    */
-  private autoRunVideoQualityAnalysisIfNeeded(task: QueuedTask): void {
-    const doAnalysis = async () => {
+  private async autoRunVideoQualityAnalysisAsync(task: QueuedTask): Promise<void> {
+    try {
       if (!task.sourceId) return
       const db = getDatabase()
       const libraries = task.libraryId
@@ -1241,22 +1258,17 @@ export class TaskQueueService {
       console.log('[TaskQueue] Auto-analyzing video quality...')
       const count = await analyzer.analyzeAllMediaItems()
       console.log(`[TaskQueue] Video quality analysis complete: ${count} items analyzed`)
-      this.sendLibraryUpdated('media')
-    }
-
-    doAnalysis().catch(err => {
+    } catch (err) {
       console.error('[TaskQueue] Auto video quality analysis failed:', getErrorMessage(err))
-    })
+    }
   }
 
   /**
    * Analyze only series whose episode counts changed after a scan.
-   * Finds series that are new (no completeness record) or stale (owned count mismatch).
-   * Removes completeness records for series with no remaining episodes.
-   * Runs asynchronously to not block the scan completion flow.
+   * Returns a Promise — library:updated is emitted by the caller after all post-scan work completes.
    */
-  private autoAnalyzeAffectedSeries(sourceId: string, libraryId: string, libraryName: string): void {
-    const doAnalysis = async () => {
+  private async autoAnalyzeAffectedSeriesAsync(sourceId: string, libraryId: string, libraryName: string): Promise<void> {
+    try {
       const db = getDatabase()
       const service = getSeriesCompletenessService()
 
@@ -1274,9 +1286,7 @@ export class TaskQueueService {
         existing.map((sc: { series_title: string; owned_episodes: number }) => [sc.series_title, { owned_episodes: sc.owned_episodes }])
       )
 
-      // Find affected series:
-      // 1. New series (in media_items but no completeness record)
-      // 2. Changed series (owned_episodes mismatch)
+      // Find affected series
       const affectedSeries: string[] = []
       for (const [title, count] of currentSeries) {
         const record = existingMap.get(title)
@@ -1285,10 +1295,9 @@ export class TaskQueueService {
         }
       }
 
-      // 3. Removed series (in completeness but no longer in media_items)
+      // Removed series (in completeness but no longer in media_items)
       for (const sc of existing) {
         if (!currentSeries.has(sc.series_title) && sc.id) {
-          // Series completely removed — delete the completeness record
           db.deleteSeriesCompleteness(sc.id)
           console.log(`[TaskQueue] Removed completeness for deleted series: ${sc.series_title}`)
         }
@@ -1301,11 +1310,9 @@ export class TaskQueueService {
 
       console.log(`[TaskQueue] Analyzing ${affectedSeries.length} affected series in ${libraryName}: ${affectedSeries.join(', ')}`)
 
-      // Initialize TMDB service
       const tmdb = getTMDBService()
       await tmdb.initialize()
 
-      // Analyze each affected series
       for (const title of affectedSeries) {
         try {
           await service.analyzeSeries(title, sourceId, libraryId)
@@ -1314,14 +1321,9 @@ export class TaskQueueService {
           console.error(`[TaskQueue] Failed to analyze series "${title}":`, getErrorMessage(err))
         }
       }
-
-      // Emit library updated so dashboard refreshes
-      this.sendLibraryUpdated()
-    }
-
-    doAnalysis().catch(err => {
+    } catch (err) {
       console.error('[TaskQueue] Auto-analyze affected series failed:', getErrorMessage(err))
-    })
+    }
   }
 
   private emitHistoryUpdate(): void {
