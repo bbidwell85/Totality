@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { max, rollups, select } from 'd3'
+import 'd3-transition' // Side-effect import — extends selection.prototype with .transition()
 import { sankey as d3Sankey } from 'd3-sankey'
 import {
   LINK_DIM, LINK_HOT, LINK_REST_EXPANDED, LINK_REST_COMPACT, LINK_DONE,
