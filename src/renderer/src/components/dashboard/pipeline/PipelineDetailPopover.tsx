@@ -6,10 +6,9 @@ import { X } from 'lucide-react'
 import { Select } from '../../ui/Input'
 import { AddToWishlistButton } from '../../wishlist/AddToWishlistButton'
 import type { DetailRow } from './pipelineData'
-import { fmt, plural } from './pipelineData'
-import { DETAIL_LIMIT } from './pipelineConstants'
+import { plural } from './pipelineData'
 
-type SortBy = 'title' | 'quality' | 'year'
+type SortBy = 'title' | 'quality' | 'year' | 'priority' | 'acquired' | 'plays' | 'rating'
 
 interface PipelineDetailPopoverProps {
   title: string
@@ -21,12 +20,13 @@ interface PipelineDetailPopoverProps {
   anchorX?: number
   containerWidth: number
   onClose: () => void
+  onNavigate?: (mediaItemId: number) => void
 }
 
 const ROW_HEIGHT = 52
 
 export function PipelineDetailPopover({
-  title, count, unit, pipeline, rows, anchorY, anchorX, containerWidth, onClose,
+  title, count, unit, pipeline, rows, anchorY, anchorX, containerWidth, onClose, onNavigate,
 }: PipelineDetailPopoverProps) {
   const [filter, setFilter] = useState('')
   const [sortBy, setSortBy] = useState<SortBy>('title')
@@ -46,6 +46,25 @@ export function PipelineDetailPopover({
         const yb = Number(/\b(19|20)\d{2}\b/.exec(b.sub)?.[0] || 0)
         return yb - ya
       })
+    } else if (sortBy === 'priority') {
+      list = [...list].sort((a, b) => {
+        const sa = a.item.tier_score ?? a.item.overall_score ?? 100
+        const sb = b.item.tier_score ?? b.item.overall_score ?? 100
+        if (sa !== sb) return sa - sb
+        const ya = Number(a.item.year || 0)
+        const yb = Number(b.item.year || 0)
+        return yb - ya
+      })
+    } else if (sortBy === 'acquired') {
+      list = [...list].sort((a, b) => {
+        const da = a.item.completed_at || a.item.upgraded_at || ''
+        const db = b.item.completed_at || b.item.upgraded_at || ''
+        return db.localeCompare(da) // newest first
+      })
+    } else if (sortBy === 'plays') {
+      list = [...list].sort((a, b) => (b.item.play_count || 0) - (a.item.play_count || 0))
+    } else if (sortBy === 'rating') {
+      list = [...list].sort((a, b) => (b.item.tmdb_rating || 0) - (a.item.tmdb_rating || 0))
     }
     return list
   }, [rows, q, sortBy])
@@ -102,17 +121,17 @@ export function PipelineDetailPopover({
     return () => document.removeEventListener('keydown', handler)
   }, [onClose])
 
-  const displayRows = processed.slice(0, DETAIL_LIMIT)
-  const useVirtual = displayRows.length > 50
+  const useVirtual = processed.length > 50
 
   const renderRow = ({ index, style }: { index: number; style?: React.CSSProperties }) => {
-    const row = displayRows[index]
+    const row = processed[index]
     if (!row) return null
     return (
       <div
         key={`${row.sortKey}|${index}`}
         style={style}
-        className="flex items-center gap-2.5 px-3 py-1.5 text-caption hover:bg-muted/50 transition-colors"
+        className={`flex items-center gap-2.5 px-3 py-1.5 text-caption hover:bg-muted/50 transition-colors${onNavigate && row.item.id ? ' cursor-pointer' : ''}`}
+        onClick={() => { if (onNavigate && row.item.id) onNavigate(row.item.id) }}
       >
         {row.poster
           ? <img src={row.poster} alt="" className="w-7 h-10 object-cover rounded shrink-0" loading="lazy" referrerPolicy="no-referrer"
@@ -170,8 +189,18 @@ export function PipelineDetailPopover({
           className="w-auto shrink-0"
         >
           <option value="title">Title</option>
+          <option value="priority">Priority</option>
           <option value="quality">Quality</option>
           <option value="year">Year</option>
+          {rows.some(r => r.item.play_count > 0) && (
+            <option value="plays">Most watched</option>
+          )}
+          {rows.some(r => r.item.tmdb_rating > 0) && (
+            <option value="rating">Rating</option>
+          )}
+          {rows.some(r => r.item.completed_at || r.item.upgraded_at) && (
+            <option value="acquired">Date</option>
+          )}
         </Select>
       </div>
 
@@ -179,20 +208,15 @@ export function PipelineDetailPopover({
       <div className="overflow-y-auto" style={{ maxHeight: 300 }}>
         {useVirtual ? (
           <VirtualList
-            height={Math.min(300, displayRows.length * ROW_HEIGHT)}
-            itemCount={displayRows.length}
+            height={Math.min(300, processed.length * ROW_HEIGHT)}
+            itemCount={processed.length}
             itemSize={ROW_HEIGHT}
             width="100%"
           >
             {renderRow}
           </VirtualList>
         ) : (
-          displayRows.map((_, i) => renderRow({ index: i }))
-        )}
-        {processed.length > DETAIL_LIMIT && (
-          <div className="px-3 py-1.5 text-caption text-muted-foreground">
-            Showing {DETAIL_LIMIT} of {fmt(processed.length)}.
-          </div>
+          processed.map((_, i) => renderRow({ index: i }))
         )}
         {processed.length === 0 && (
           <div className="px-3 py-3 text-caption text-muted-foreground text-center">

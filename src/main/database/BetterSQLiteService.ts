@@ -1569,8 +1569,8 @@ export class BetterSQLiteService {
       params.push(sourceId)
     }
     return this.db.prepare(`
-      SELECT a.id as album_id, a.title, a.artist_name,
-        mqs.quality_tier, mqs.previous_quality_tier, mqs.upgraded_at
+      SELECT a.id as album_id, a.title, a.artist_name, a.thumb_url as poster_url,
+        mqs.quality_tier, mqs.tier_quality, mqs.previous_quality_tier, mqs.upgraded_at
       FROM music_quality_scores mqs
       JOIN music_albums a ON a.id = mqs.album_id
       WHERE ${conditions.join(' AND ')}

@@ -34,6 +34,7 @@ interface DrawOptions {
   compact: boolean
   pipeline: PipelineResult
   gradientPrefix: string
+  animate: boolean
   getSelectedKey: () => string | null
   onSelect: (kind: 'node' | 'link', id: string, anchorY?: number, anchorX?: number) => void
 }
@@ -63,7 +64,7 @@ export function markSelection(host: HTMLElement, selectedKey: string | null, com
 
 function drawSankey({
   host, wrap, tip, width: containerW, containerHeight, compact, pipeline: p,
-  gradientPrefix, getSelectedKey, onSelect,
+  gradientPrefix, animate, getSelectedKey, onSelect,
 }: DrawOptions) {
   select(host).selectAll('*').remove()
   const { nodes, links, total } = p.graph
@@ -142,8 +143,8 @@ function drawSankey({
     .attr('stroke-width', d => Math.max(compact ? 1 : 1.5, d.width))
     .attr('opacity', d => isDoneLink(d) && !compact ? LINK_DONE : LINK_REST)
 
-  // Animate links drawing in (stroke-dashoffset reveal)
-  if (!compact) {
+  // Animate links drawing in (stroke-dashoffset reveal) — only on data changes, not resizes
+  if (!compact && animate) {
     linkSel.each(function () {
       const pathLen = (this as SVGPathElement).getTotalLength()
       select(this)
@@ -281,6 +282,21 @@ function drawSankey({
     .attr('x', d => d.x0 - 4).attr('y', d => Math.min(drawnY(d), (d.y0 + d.y1) / 2 - 10))
     .attr('width', nodeW + 8).attr('height', d => Math.max(drawnH(d), 20)).attr('fill', 'transparent')
 
+  // Visual divider between video and music tier groups in column 0
+  const col0Nodes = graph.nodes.filter(d => d.col === 0).sort((a, b) => a.y0 - b.y0)
+  let lastVideoIdx = -1
+  for (let i = col0Nodes.length - 1; i >= 0; i--) { if (col0Nodes[i].order < 4) { lastVideoIdx = i; break } }
+  if (lastVideoIdx >= 0 && lastVideoIdx < col0Nodes.length - 1) {
+    const lastVideo = col0Nodes[lastVideoIdx]
+    const firstMusic = col0Nodes[lastVideoIdx + 1]
+    const divY = (drawnY(lastVideo) + drawnH(lastVideo) + drawnY(firstMusic)) / 2
+    g.append('line')
+      .attr('x1', lastVideo.x0 - 40).attr('x2', lastVideo.x0 + nodeW + 4)
+      .attr('y1', divY).attr('y2', divY)
+      .attr('stroke', 'hsl(var(--muted-foreground))').attr('stroke-opacity', 0.2)
+      .attr('stroke-dasharray', '3,3')
+  }
+
   // Labels: simplified — name on first line, count on second
   const labelOff = isNarrow ? 6 : 10
   const above = (d: LaidNode) => d.col > 0 && d.sourceLinks.length > 0
@@ -349,6 +365,7 @@ export function SankeyChart({ name, pipeline, compact, idPrefix, selectedKey, on
   const [size, setSize] = useState({ w: 0, h: 0 })
   const selectedKeyRef = useRef(selectedKey)
   const onSelectRef = useRef(onSelect)
+  const prevPipelineRef = useRef<PipelineResult | null>(null)
   useEffect(() => { selectedKeyRef.current = selectedKey; onSelectRef.current = onSelect })
 
   useEffect(() => {
@@ -368,9 +385,12 @@ export function SankeyChart({ name, pipeline, compact, idPrefix, selectedKey, on
   useEffect(() => {
     const host = hostRef.current, wrap = wrapRef.current
     if (!host || !wrap || size.w <= 0) return
+    // Only animate on data changes, not resize-only redraws
+    const animate = prevPipelineRef.current !== pipeline
+    prevPipelineRef.current = pipeline
     drawSankey({
       host, wrap, tip: tipRef.current, width: size.w, containerHeight: size.h, compact, pipeline,
-      gradientPrefix: `${idPrefix}-${name}`,
+      gradientPrefix: `${idPrefix}-${name}`, animate,
       getSelectedKey: () => selectedKeyRef.current,
       onSelect: (kind, id, anchorY, anchorX) =>
         onSelectRef.current({ pipeline: name, kind, id, anchorY, anchorX }),

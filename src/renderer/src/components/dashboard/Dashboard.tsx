@@ -1479,6 +1479,7 @@ export function Dashboard({
               model={pipelineData.model}
               error={pipelineData.error}
               onReload={pipelineData.reload}
+              onNavigate={setSelectedMediaId}
             />
           </div>
         </div>
@@ -1535,6 +1536,7 @@ export function Dashboard({
                 model={pipelineData.model}
               error={pipelineData.error}
               onReload={pipelineData.reload}
+              onNavigate={setSelectedMediaId}
               />
             </div>
 
@@ -1555,6 +1557,7 @@ export function Dashboard({
                 model={pipelineData.model}
               error={pipelineData.error}
               onReload={pipelineData.reload}
+              onNavigate={setSelectedMediaId}
               />
             </div>
           </div>

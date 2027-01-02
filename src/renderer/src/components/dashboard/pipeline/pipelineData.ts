@@ -190,8 +190,13 @@ export function buildUpgrade(raw: AnyItem, isDark = true): PipelineResult {
 
   const unknownTiers = new Set<string>()
   const tierLabel = (t: string) => MUSIC_TIER_LABELS[t] || t
-  const tierNode = (col: number, tier: unknown, prefix = '') => {
-    const t = key(tier) || 'Unknown tier'
+  const tierNode = (col: number, tier: unknown, prefix = '', hdrFormat?: unknown) => {
+    let t = key(tier) || 'Unknown tier'
+    // Split 4K into SDR/HDR when hdr info is available
+    if (t === '4K' && hdrFormat != null) {
+      const hdr = String(hdrFormat || '').trim()
+      t = hdr && hdr !== 'None' && hdr !== 'none' ? '4K HDR' : '4K SDR'
+    }
     const isMusic = MUSIC_TIER_ORDER.includes(t)
     const order = isMusic
       ? TIER_ORDER.length + MUSIC_TIER_ORDER.indexOf(t)
@@ -227,7 +232,7 @@ export function buildUpgrade(raw: AnyItem, isDark = true): PipelineResult {
     const match = id !== null ? backlogById.get(id) : undefined
     if (match && id !== null) {
       wishedIds.add(id)
-      g.link(tierNode(0, match.quality_tier), sWish(), match)
+      g.link(tierNode(0, match.quality_tier, '', match.hdr_format), sWish(), match)
       // If this wishlisted item is also a media issue, track it so it doesn't also flow to No action
       if (isIssueItem(match) || isIssueItem(w)) {
         for (let i = 0; i < arr(raw.mediaIssues).length; i++) {
@@ -243,8 +248,15 @@ export function buildUpgrade(raw: AnyItem, isDark = true): PipelineResult {
     // Skip wishlist items linked to a different source's media_item_id
     else if (id !== null && !sourceItemIds.has(id)) { /* belongs to another source */ }
     else if (isIssueItem(w)) {
-      // Item matches a media issue — route from "Has issues" instead of unknown tier
-      const issueNode = g.node(0, 'Has issues', C.issues, TIER_ORDER.length + MUSIC_TIER_ORDER.length + 100)
+      // Item matches a media issue — route from the matching issue-type node
+      const matchedIssue = arr(raw.mediaIssues).find(iss =>
+        (iss.title || '').toLowerCase() === (w.title || '').toLowerCase() &&
+        (iss.series_title || '').toLowerCase() === (w.series_title || '').toLowerCase())
+      const issueType = matchedIssue?.issue_type || 'no_media'
+      const issueLabel = issueType === 'missing_audio' ? 'Missing audio' : issueType === 'missing_video' ? 'Missing video' : 'No media file'
+      const baseOrder = TIER_ORDER.length + MUSIC_TIER_ORDER.length + 100
+      const typeOrder = issueType === 'missing_audio' ? 0 : issueType === 'missing_video' ? 1 : 2
+      const issueNode = g.node(0, issueLabel, C.issues, baseOrder + typeOrder)
       g.link(issueNode, sWish(), { ...w, quality_tier: 'issues' })
       // Track which issues are wishlisted so we don't also link them to No action
       for (let i = 0; i < arr(raw.mediaIssues).length; i++) {
@@ -260,7 +272,7 @@ export function buildUpgrade(raw: AnyItem, isDark = true): PipelineResult {
   // Video backlog items not on wishlist: tier -> no action
   for (const item of backlog) {
     const id = key(item.id)
-    if (id === null || !wishedIds.has(id)) g.link(tierNode(0, item.quality_tier), sIdle(), item)
+    if (id === null || !wishedIds.has(id)) g.link(tierNode(0, item.quality_tier, '', item.hdr_format), sIdle(), item)
   }
   // Quality label for the upgraded column: "SD High", "1080p Medium"
   const qualityLabel = (tier: unknown, quality: unknown): string => {
@@ -294,22 +306,53 @@ export function buildUpgrade(raw: AnyItem, isDark = true): PipelineResult {
     g.link(sWish(), g.node(2, label, TIER_COLORS[t] || C.unknownTier, order + qOrder), u)
   }
 
-  // Media issues: "Has issues" in column 0 — unwishlisted ones flow to "No action"
+  // Media issues: split by type in column 0 — unwishlisted ones flow to "No action"
   const issues = arr(raw.mediaIssues)
   if (issues.length > 0) {
-    const issueSource = g.node(0, 'Has issues', C.issues, TIER_ORDER.length + MUSIC_TIER_ORDER.length + 100)
+    const issueLabels: Record<string, string> = {
+      missing_audio: 'Missing audio',
+      missing_video: 'Missing video',
+      no_media: 'No media file',
+    }
+    const issueHints: Record<string, string> = {
+      missing_audio: 'Files with no audio tracks detected',
+      missing_video: 'Files with no video stream detected',
+      no_media: 'Items with no playable media file',
+    }
+    const baseOrder = TIER_ORDER.length + MUSIC_TIER_ORDER.length + 100
     for (let i = 0; i < issues.length; i++) {
       if (!issueWished.has(i)) {
-        g.link(issueSource, sIdle(), issues[i])
+        const issueType = issues[i].issue_type || 'no_media'
+        const label = issueLabels[issueType] || 'Has issues'
+        const hint = issueHints[issueType] || 'Media files with detected problems'
+        const typeOrder = issueType === 'missing_audio' ? 0 : issueType === 'missing_video' ? 1 : 2
+        const issueNode = g.node(0, label, C.issues, baseOrder + typeOrder, hint)
+        g.link(issueNode, sIdle(), issues[i])
       }
     }
   }
 
-  if (offBacklog) notes.push(`${plural(offBacklog, 'wishlisted title')} ${offBacklog === 1 ? "isn't" : "aren't"} in the upgrade list; placed by the tier recorded on the wishlist.`)
-  if (stillFlagged) notes.push(`${plural(stillFlagged, 'upgraded title')} ${stillFlagged === 1 ? 'is' : 'are'} still flagged at the new tier, so ${stillFlagged === 1 ? 'it appears' : 'they appear'} once as upgraded and once as needing work.`)
+  if (offBacklog) notes.push(`${plural(offBacklog, 'wishlisted title')} ${offBacklog === 1 ? 'is' : 'are'} no longer flagged for an upgrade — shown using the quality tier saved when added.`)
+  if (stillFlagged) notes.push(`${plural(stillFlagged, 'title')} ${stillFlagged === 1 ? 'was' : 'were'} upgraded but ${stillFlagged === 1 ? 'is' : 'are'} still below target quality — ${stillFlagged === 1 ? 'it appears' : 'they appear'} in both columns.`)
   if (unknownTiers.size) notes.push(`Unrecognised quality tier${unknownTiers.size > 1 ? 's' : ''}: ${[...unknownTiers].join(', ')}.`)
 
   const graph = g.finish()
+
+  // Annotate tier nodes with dominant codec info
+  for (const n of graph.nodes) {
+    if (n.col !== 0 || !n.items.length) continue
+    const codecs = new Map<string, number>()
+    for (const i of n.items) {
+      const c = (i.video_codec || i.best_audio_codec || '').toUpperCase()
+      if (c) codecs.set(c, (codecs.get(c) || 0) + 1)
+    }
+    if (codecs.size > 0) {
+      const sorted = [...codecs.entries()].sort((a, b) => b[1] - a[1])
+      const codecSummary = sorted.slice(0, 3).map(([c, count]) => `${c}: ${count}`).join(', ')
+      n.hint = (n.hint ? n.hint + '\n' : '') + `Codecs: ${codecSummary}`
+    }
+  }
+
   const wish = graph.node('1:Wishlist')
   const noAction = graph.node('1:No action')?.count ?? 0
   const wishActive = wish?.active ?? 0
@@ -340,13 +383,18 @@ export function buildMissing(raw: AnyItem, isDark = true): PipelineResult {
   const notes: string[] = []
   const colItems = uniqueBy(arr(raw.missingCollectionItems), i => key(i.id))
   const serItems = uniqueBy(arr(raw.missingSeriesItems), i => key(i.id))
+  const musItems = uniqueBy(arr(raw.missingMusicItems), i => key(i.id))
   const active = uniqueBy(arr(raw.missingWishlistActive), w => key(w.id))
   const completed = uniqueBy(arr(raw.missingWishlistCompleted), w => key(w.id))
-  const itemLevel = colItems.length > 0 || serItems.length > 0
+  const itemLevel = colItems.length > 0 || serItems.length > 0 || musItems.length > 0
 
   const nCol = () => g.node(0, 'Collections', C.collection, 0, 'Movies missing from collections you own part of')
-  const nSer = () => g.node(0, 'Series', C.series, 1, 'Episodes missing from series you own part of')
-  const nOther = () => g.node(0, 'Other', C.other, 2, "Wishlist entries that don't match a current collection or series gap")
+  const ENDED = new Set(['Ended', 'Canceled', 'ended', 'canceled'])
+  const nSerFor = (item: AnyItem) => ENDED.has(item.series_status || '')
+    ? g.node(0, 'Ended series', C.series, 2, 'Episodes from ended or canceled series')
+    : g.node(0, 'Returning series', C.series, 1, 'Episodes from currently airing series')
+  const nMus = () => g.node(0, 'Music', C.music, 3, 'Albums missing from artists in your library')
+  const nOther = () => g.node(0, 'Other', C.other, 4, "Wishlist entries that don't match a current collection, series, or music gap")
   const sIdle = () => g.node(1, 'No action', C.idle, 0, 'Missing, no action taken yet')
   const sWish = () => g.node(1, 'Wishlist', C.wishlist, 1, 'Items on the purchase wishlist, plus those already acquired')
   const sDone = () => g.node(2, 'Acquired', C.done, 0, 'Completed purchase wishlist entries')
@@ -365,13 +413,28 @@ export function buildMissing(raw: AnyItem, isDark = true): PipelineResult {
     const list = serByParent.get(p)
     if (list) list.push(i); else serByParent.set(p, [i])
   }
+  const musByArtist = new Map<string, AnyItem[]>()
+  for (const i of musItems) {
+    const artist = lower(i.parent || i.artist_name)
+    const list = musByArtist.get(artist)
+    if (list) list.push(i); else musByArtist.set(artist, [i])
+  }
   const TV = new Set(['episode', 'season', 'series', 'show', 'tv'])
+  const MUSIC = new Set(['album', 'track'])
   function matchEntry(w: AnyItem): AnyItem[] {
     if (TV.has(lower(w.media_type))) {
       let list = serByParent.get(seriesName(w.series_title || w.title)) || []
       if (w.season_number != null) list = list.filter(i => Number(i.season_number) === Number(w.season_number))
       if (w.episode_number != null) list = list.filter(i => Number(i.episode_number) === Number(w.episode_number))
       return list
+    }
+    if (MUSIC.has(lower(w.media_type))) {
+      const artist = lower(w.artist_name || '')
+      const list = musByArtist.get(artist) || []
+      // Match by musicbrainz_id or title
+      const mbId = key(w.musicbrainz_id)
+      const hit = list.find(i => (mbId && key(i.musicbrainz_id) === mbId) || lower(i.title) === lower(w.title))
+      return hit ? [hit] : []
     }
     const tmdb = key(w.tmdb_id)
     const hit = (tmdb && colByTmdb.get(tmdb)) || (w.title && w.year && colByTitleYear.get(lower(w.title) + '|' + w.year))
@@ -396,16 +459,18 @@ export function buildMissing(raw: AnyItem, isDark = true): PipelineResult {
   }
 
   if (itemLevel) {
-    for (const [items, source] of [[colItems, nCol], [serItems, nSer]] as const) {
-      for (const i of items) {
-        const status = gapStatus.get(String(i.id))
-        g.link(source(), status ? sWish() : sIdle(), i)
-        if (status === 'done') g.link(sWish(), sDone(), i)
-      }
+    const linkGap = (source: string, i: AnyItem) => {
+      const status = gapStatus.get(String(i.id))
+      g.link(source, status ? sWish() : sIdle(), i)
+      if (status === 'done') g.link(sWish(), sDone(), i)
     }
+    for (const i of colItems) linkGap(nCol(), i)
+    for (const i of serItems) linkGap(nSerFor(i), i)
+    for (const i of musItems) linkGap(nMus(), i)
   } else {
     if (raw.collectionGaps > 0) g.link(nCol(), sIdle(), null, Number(raw.collectionGaps))
-    if (raw.seriesGaps > 0) g.link(nSer(), sIdle(), null, Number(raw.seriesGaps))
+    if (raw.seriesGaps > 0) g.link(nSerFor({}), sIdle(), null, Number(raw.seriesGaps))
+    if (raw.musicGaps > 0) g.link(nMus(), sIdle(), null, Number(raw.musicGaps))
   }
   const entryCount = active.length + completed.length
   if (unitsFromEntries !== entryCount) {
@@ -452,11 +517,15 @@ export function describe(item: AnyItem): DetailRow {
     ? `${item.previous_quality_tier} → ${item.quality_tier || '?'}`
     : (item.quality_tier || '')
   const issue = parseList(item.issues)[0]
+  // Music codec/bitrate info for music items
+  const musicInfo = item.artist_name && item.best_audio_codec
+    ? `${(item.best_audio_codec || '').toUpperCase()}${item.best_audio_bitrate ? ' ' + Math.round(item.best_audio_bitrate) + 'kbps' : ''}`
+    : ''
   const showSeries = !!series && series !== title
   const seriesBit = showSeries ? [series, ep].filter(Boolean).join(' ') : ep
   return {
     title,
-    sub: [seriesBit, collection, item.year, tier, typeof issue === 'string' ? issue : ''].filter(Boolean).join(' · '),
+    sub: [seriesBit, collection, item.artist_name && !series ? item.artist_name : '', item.year, tier, musicInfo, typeof issue === 'string' ? issue : ''].filter(Boolean).join(' · '),
     poster: safePosterUrl(item.poster_url),
     sortKey: showSeries ? `${series} ${ep} ${title}` : title,
     search: lower([title, series, collection, item.year].filter(Boolean).join(' ')),

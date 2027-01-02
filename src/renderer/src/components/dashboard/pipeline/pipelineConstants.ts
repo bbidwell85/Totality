@@ -3,7 +3,7 @@
 export { UPGRADE_WINDOW_DAYS } from '../../../../../shared/pipelineConstants'
 export const DETAIL_LIMIT = 100
 
-export const TIER_ORDER = ['SD', '720p', '1080p', '4K']
+export const TIER_ORDER = ['SD', '720p', '1080p', '4K SDR', '4K HDR']
 export const MUSIC_TIER_ORDER = ['LOSSY_LOW', 'LOSSY_MID', 'LOSSY_HIGH', 'LOSSLESS', 'HI_RES']
 
 // Video tier colors — quality progression: rose → blue → cyan → purple
@@ -12,6 +12,8 @@ const TIER_COLORS_DARK: Record<string, string> = {
   '720p': 'hsl(230 50% 68%)',
   '1080p': 'hsl(190 60% 55%)',
   '4K': 'hsl(265 60% 72%)',
+  '4K SDR': 'hsl(265 60% 72%)',
+  '4K HDR': 'hsl(280 65% 72%)',
   // Music tiers — warm teal ramp (hue 155-175), distinct from video
   LOSSY_LOW: 'hsl(155 40% 52%)',
   LOSSY_MID: 'hsl(160 50% 50%)',
@@ -24,6 +26,8 @@ const TIER_COLORS_LIGHT: Record<string, string> = {
   '720p': 'hsl(230 40% 48%)',
   '1080p': 'hsl(190 65% 38%)',
   '4K': 'hsl(265 50% 52%)',
+  '4K SDR': 'hsl(265 50% 52%)',
+  '4K HDR': 'hsl(280 55% 52%)',
   // Music tiers
   LOSSY_LOW: 'hsl(155 40% 36%)',
   LOSSY_MID: 'hsl(160 45% 34%)',
@@ -40,6 +44,7 @@ const C_DARK = {
   issues: 'hsl(38 85% 58%)',
   collection: 'hsl(280 45% 65%)',
   series: 'hsl(325 50% 65%)',
+  music: 'hsl(170 55% 55%)',
   other: 'hsl(220 10% 72%)',
 }
 const C_LIGHT = {
@@ -50,6 +55,7 @@ const C_LIGHT = {
   done: 'hsl(145 55% 36%)',
   collection: 'hsl(280 40% 48%)',
   series: 'hsl(325 45% 48%)',
+  music: 'hsl(170 50% 36%)',
   other: 'hsl(220 10% 50%)',
 }
 

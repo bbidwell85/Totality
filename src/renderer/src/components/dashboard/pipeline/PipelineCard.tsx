@@ -30,9 +30,11 @@ interface PipelineCardProps {
   error?: string | null
   /** Reload callback for external data */
   onReload?: () => void
+  /** Navigate to media item details */
+  onNavigate?: (mediaItemId: number) => void
 }
 
-export function PipelineCard({ sourceId, expanded = false, filter, model: externalModel, error: externalError, onReload }: PipelineCardProps) {
+export function PipelineCard({ sourceId, expanded = false, filter, model: externalModel, error: externalError, onReload, onNavigate }: PipelineCardProps) {
   // Only load data if no external model provided
   const ownData = usePipelineData(externalModel ? undefined : sourceId)
   const model = externalModel ?? ownData.model
@@ -156,6 +158,7 @@ export function PipelineCard({ sourceId, expanded = false, filter, model: extern
           anchorX={selection?.anchorX}
           containerWidth={containerWidth}
           onClose={() => setSelection(null)}
+          onNavigate={onNavigate}
         />
       )}
     </div>

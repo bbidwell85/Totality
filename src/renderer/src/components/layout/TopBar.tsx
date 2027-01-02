@@ -95,12 +95,12 @@ export function TopBar({
   const { count: wishlistCount } = useWishlist()
   const { navigateTo } = useNavigation()
 
-  // Window maximize state (frameless window controls)
+  // Window maximize state (frameless window controls — not available in web mode)
   const [isMaximized, setIsMaximized] = useState(false)
   useEffect(() => {
-    window.electronAPI.windowIsMaximized?.().then(setIsMaximized)
+    window.electronAPI.windowIsMaximized?.().then(setIsMaximized).catch(() => {})
     const unsubscribe = window.electronAPI.onWindowMaximizeChanged?.(setIsMaximized)
-    return () => unsubscribe?.()
+    return () => { if (typeof unsubscribe === 'function') unsubscribe() }
   }, [])
 
   // Theme accent color for alerts

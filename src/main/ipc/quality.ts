@@ -232,6 +232,8 @@ export function registerQualityHandlers() {
       const collIncomplete = db.getIncompleteMovieCollections(validSourceId)
       const serIncomplete = db.getIncompleteSeries(validSourceId)
       const mediaIssues = db.getMediaIssues(validSourceId)
+      const artistIncomplete = db.getAllArtistCompleteness(validSourceId)
+        .filter((a: { completeness_percentage: number }) => a.completeness_percentage < 100)
 
       return {
         upgrades: [...upgradeMovies, ...upgradeTv],
@@ -243,6 +245,7 @@ export function registerQualityHandlers() {
         missingWishlistCompleted,
         collIncomplete,
         serIncomplete,
+        artistIncomplete,
         mediaIssues,
       }
     } catch (error) {

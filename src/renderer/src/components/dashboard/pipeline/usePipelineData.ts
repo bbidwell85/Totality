@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTheme } from '../../../contexts/ThemeContext'
 import { arr, parseList, tmdbPoster, buildUpgrade, buildMissing } from './pipelineData'
 import type { AnyItem, PipelineResult } from './pipelineData'
+import { SETTING_KEYS } from '../../../../../shared/settingKeys'
 
 export interface PipelineModel {
   upgrade: PipelineResult
@@ -16,6 +17,7 @@ export interface PipelineSnapshot {
   musicUpgrades: AnyItem[]
   collIncomplete: AnyItem[]
   serIncomplete: AnyItem[]
+  artistIncomplete: AnyItem[]
   mediaIssues: AnyItem[]
 }
 
@@ -47,22 +49,29 @@ export function usePipelineData(sourceId?: string) {
       const musicUpgrades = arr(snap.musicUpgrades)
       const collIncomplete = arr(snap.collIncomplete)
       const serIncomplete = arr(snap.serIncomplete)
+      const artistIncomplete = arr(snap.artistIncomplete)
       const mediaIssues = arr(snap.mediaIssues)
 
       // Store raw snapshot for Dashboard consumption (avoids double-fetching)
-      setSnapshot({ upgrades, musicUpgrades, collIncomplete, serIncomplete, mediaIssues })
+      setSnapshot({ upgrades, musicUpgrades, collIncomplete, serIncomplete, artistIncomplete, mediaIssues })
+
+      // Theatrical lag: filter out collection movies released too recently
+      const lagDaysVal = await window.electronAPI.getSetting(SETTING_KEYS.collection_theatrical_lag_days).catch(() => null)
+      const lagCutoff = lagDaysVal ? new Date(Date.now() - parseInt(lagDaysVal) * 86400000).toISOString().slice(0, 10) : null
 
       const missingCollectionItems = collIncomplete.flatMap((c: AnyItem) =>
-        parseList(c.missing_movies).map(m => ({
-          id: `col_${c.tmdb_collection_id || c.collection_name}_${m.tmdb_id}`,
-          tmdb_id: m.tmdb_id,
-          title: m.title,
-          year: m.year || null,
-          poster_url: tmdbPoster(m.poster_path),
-          parent: c.collection_name,
-          type: 'movie',
-          source: 'collection',
-        })))
+        parseList(c.missing_movies)
+          .filter(m => !lagCutoff || !m.release_date || m.release_date <= lagCutoff)
+          .map(m => ({
+            id: `col_${c.tmdb_collection_id || c.collection_name}_${m.tmdb_id}`,
+            tmdb_id: m.tmdb_id,
+            title: m.title,
+            year: m.year || null,
+            poster_url: tmdbPoster(m.poster_path),
+            parent: c.collection_name,
+            type: 'movie',
+            source: 'collection',
+          })))
       const missingSeriesItems = serIncomplete.flatMap((s: AnyItem) =>
         parseList(s.missing_episodes).map(e => ({
           id: `ser_${s.tmdb_id || s.series_title}_S${e.season_number}E${e.episode_number}`,
@@ -72,9 +81,31 @@ export function usePipelineData(sourceId?: string) {
           parent: s.series_title,
           season_number: e.season_number,
           episode_number: e.episode_number,
+          series_status: s.status,
           type: 'episode',
           source: 'series',
         })))
+
+      // Build missing music items from artist completeness
+      const missingMusicItems = artistIncomplete.flatMap((a: AnyItem) => {
+        const items: AnyItem[] = []
+        for (const field of ['missing_albums', 'missing_eps', 'missing_singles']) {
+          for (const album of parseList(a[field])) {
+            items.push({
+              id: `mus_${a.musicbrainz_id || a.artist_name}_${album.musicbrainz_id || album.title}`,
+              title: album.title,
+              year: album.year || null,
+              poster_url: a.thumb_url,
+              parent: a.artist_name,
+              artist_name: a.artist_name,
+              musicbrainz_id: album.musicbrainz_id,
+              type: 'album',
+              source: 'music',
+            })
+          }
+        }
+        return items
+      })
 
       setRawData({
         upgrades,
@@ -87,8 +118,10 @@ export function usePipelineData(sourceId?: string) {
         missingWishlistCompleted: arr(snap.missingWishlistCompleted),
         missingCollectionItems,
         missingSeriesItems,
+        missingMusicItems,
         collectionGaps: missingCollectionItems.length,
         seriesGaps: missingSeriesItems.length,
+        musicGaps: missingMusicItems.length,
       })
     } catch (err) {
       if (request !== requestRef.current) return
