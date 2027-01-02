@@ -42,8 +42,8 @@ interface DrawOptions {
 // HELPERS
 // ============================================================================
 
-export function markSelection(host: HTMLElement, selectedKey: string | null) {
-  const LINK_REST = LINK_REST_EXPANDED
+export function markSelection(host: HTMLElement, selectedKey: string | null, compact = false) {
+  const LINK_REST = compact ? LINK_REST_COMPACT : LINK_REST_EXPANDED
   host.querySelectorAll<SVGElement>('[data-key]').forEach(el => {
     const on = el.dataset.key === selectedKey
     el.dataset.selected = on ? 'true' : 'false'
@@ -174,7 +174,9 @@ function drawSankey({
 
   // Column headings
   const labelFontSize = isNarrow ? '10px' : '12px'
-  const halo = `hsl(${getComputedStyle(document.documentElement).getPropertyValue('--card').trim()})`
+  // Read the resolved --card color; handle both "H S% L%" and "hsl(...)" formats
+  const cardVar = getComputedStyle(document.documentElement).getPropertyValue('--card').trim()
+  const halo = cardVar.startsWith('hsl') ? cardVar : `hsl(${cardVar})`
   for (let col = 0; col < nCols; col++) {
     const x = col * (innerWidth - nodeW) / Math.max(1, nCols - 1)
     const lastCol = col === nCols - 1 && col > 0
@@ -233,12 +235,12 @@ function drawSankey({
     if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); run() }
   }
 
-  const wrapRect = wrap.getBoundingClientRect()
   const getAnchor = (ev: Event) => {
     const r = (ev.currentTarget as Element).getBoundingClientRect()
+    const wr = wrap.getBoundingClientRect()
     return {
-      y: r.top + r.height / 2 - wrapRect.top,
-      x: r.left + r.width / 2 - wrapRect.left,
+      y: r.top + r.height / 2 - wr.top,
+      x: r.left + r.width / 2 - wr.left,
     }
   }
 
@@ -373,12 +375,12 @@ export function SankeyChart({ name, pipeline, compact, idPrefix, selectedKey, on
       onSelect: (kind, id, anchorY, anchorX) =>
         onSelectRef.current({ pipeline: name, kind, id, anchorY, anchorX }),
     })
-    markSelection(host, selectedKeyRef.current)
+    markSelection(host, selectedKeyRef.current, compact)
   }, [pipeline, compact, size, idPrefix, name])
 
   useEffect(() => {
-    if (hostRef.current) markSelection(hostRef.current, selectedKey)
-  }, [selectedKey])
+    if (hostRef.current) markSelection(hostRef.current, selectedKey, compact)
+  }, [selectedKey, compact])
 
   return (
     <div ref={wrapRef} className={`relative ${compact ? '' : 'flex-1 min-h-0 flex items-center justify-center'}`}>

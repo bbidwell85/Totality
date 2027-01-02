@@ -54,7 +54,7 @@ export function usePipelineData(sourceId?: string) {
 
       const missingCollectionItems = collIncomplete.flatMap((c: AnyItem) =>
         parseList(c.missing_movies).map(m => ({
-          id: `col_${m.tmdb_id}`,
+          id: `col_${c.tmdb_collection_id || c.collection_name}_${m.tmdb_id}`,
           tmdb_id: m.tmdb_id,
           title: m.title,
           year: m.year || null,
@@ -65,7 +65,7 @@ export function usePipelineData(sourceId?: string) {
         })))
       const missingSeriesItems = serIncomplete.flatMap((s: AnyItem) =>
         parseList(s.missing_episodes).map(e => ({
-          id: `ser_${s.series_title}_S${e.season_number}E${e.episode_number}`,
+          id: `ser_${s.tmdb_id || s.series_title}_S${e.season_number}E${e.episode_number}`,
           title: e.title || `S${e.season_number}E${e.episode_number}`,
           year: null,
           poster_url: s.poster_url,
@@ -106,11 +106,12 @@ export function usePipelineData(sourceId?: string) {
   useEffect(() => { void loadData() }, [loadData])
 
   // Reload when wishlist, library, or scan events fire
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
-    const reloadDebounced = (() => {
-      let timer: ReturnType<typeof setTimeout> | null = null
-      return () => { if (timer) clearTimeout(timer); timer = setTimeout(() => loadData(), 300) }
-    })()
+    const reloadDebounced = () => {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current)
+      debounceTimerRef.current = setTimeout(() => loadData(), 300)
+    }
 
     const cleanups = [
       window.electronAPI.onLibraryUpdated?.(() => reloadDebounced()),
@@ -123,6 +124,7 @@ export function usePipelineData(sourceId?: string) {
     window.addEventListener('exclusions-changed', exclusionsHandler)
 
     return () => {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current)
       cleanups.forEach(c => c())
       window.removeEventListener('wishlist-changed', wishlistHandler)
       window.removeEventListener('exclusions-changed', exclusionsHandler)

@@ -1478,6 +1478,7 @@ export function Dashboard({
               filter={sankeyExpanded}
               model={pipelineData.model}
               error={pipelineData.error}
+              onReload={pipelineData.reload}
             />
           </div>
         </div>
@@ -1533,6 +1534,7 @@ export function Dashboard({
                 filter="upgrade"
                 model={pipelineData.model}
               error={pipelineData.error}
+              onReload={pipelineData.reload}
               />
             </div>
 
@@ -1552,6 +1554,7 @@ export function Dashboard({
                 filter="missing"
                 model={pipelineData.model}
               error={pipelineData.error}
+              onReload={pipelineData.reload}
               />
             </div>
           </div>

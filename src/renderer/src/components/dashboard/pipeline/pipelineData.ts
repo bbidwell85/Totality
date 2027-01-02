@@ -154,8 +154,9 @@ function makeGraph() {
         } else {
           n.count = inc.reduce((s, l) => s + l.value, 0)
           n.outflow = out.reduce((s, l) => s + l.value, 0)
-          const moved = new Set(out.flatMap(l => l.items))
-          n.items = inc.flatMap(l => l.items).filter(i => !moved.has(i))
+          // Use stable string key for dedup (not object identity — spread-copies break identity)
+          const movedKeys = new Set(out.flatMap(l => l.items.map(i => key(i.id) ?? key(i.title))))
+          n.items = inc.flatMap(l => l.items).filter(i => !movedKeys.has(key(i.id) ?? key(i.title)))
         }
         n.active = Math.max(0, n.count - n.outflow)
       }
@@ -185,7 +186,7 @@ export function buildUpgrade(raw: AnyItem, isDark = true): PipelineResult {
   const musicBacklog = uniqueBy(arr(raw.musicUpgrades), i => key(i.id))
   const musicUpgraded = uniqueBy(arr(raw.musicUpgraded), i => key(i.album_id))
   const wishlistRaw = arr(raw.upgradeWishlist).length ? arr(raw.upgradeWishlist) : arr(raw.wishlist)
-  const wishlist = uniqueBy(wishlistRaw, w => key(w.media_item_id) ?? (key(w.id) && 'entry:' + key(w.id)))
+  const wishlist = uniqueBy(wishlistRaw, w => key(w.media_item_id) ?? (w.id != null ? 'entry:' + w.id : null))
 
   const unknownTiers = new Set<string>()
   const tierLabel = (t: string) => MUSIC_TIER_LABELS[t] || t
@@ -213,17 +214,31 @@ export function buildUpgrade(raw: AnyItem, isDark = true): PipelineResult {
   const isIssueItem = (w: AnyItem): boolean =>
     issueLookup.has(`${(w.title || '').toLowerCase()}|${(w.series_title || '').toLowerCase()}`)
 
-  // Build a set of all media_item_ids in the current source (backlog + upgraded + music)
+  // Build a set of all media_item_ids in the current source (backlog + upgraded + music + issues)
   const sourceItemIds = new Set<string>()
   for (const item of backlog) { const id = key(item.id); if (id) sourceItemIds.add(id) }
   for (const u of upgraded) { const id = key(u.id); if (id) sourceItemIds.add(id) }
   for (const album of musicBacklog) { const id = key(album.id); if (id) sourceItemIds.add(id) }
+  for (const issue of arr(raw.mediaIssues)) { const id = key(issue.media_item_id || issue.id); if (id) sourceItemIds.add(id) }
 
   // Active wishlist items: tier -> wishlist
   for (const w of wishlist) {
     const id = key(w.media_item_id)
     const match = id !== null ? backlogById.get(id) : undefined
-    if (match && id !== null) { wishedIds.add(id); g.link(tierNode(0, match.quality_tier), sWish(), match) }
+    if (match && id !== null) {
+      wishedIds.add(id)
+      g.link(tierNode(0, match.quality_tier), sWish(), match)
+      // If this wishlisted item is also a media issue, track it so it doesn't also flow to No action
+      if (isIssueItem(match) || isIssueItem(w)) {
+        for (let i = 0; i < arr(raw.mediaIssues).length; i++) {
+          const issue = arr(raw.mediaIssues)[i]
+          if ((issue.title || '').toLowerCase() === (match.title || '').toLowerCase() &&
+              (issue.series_title || '').toLowerCase() === (match.series_title || '').toLowerCase()) {
+            issueWished.add(i)
+          }
+        }
+      }
+    }
     else if (id !== null && upgradedIds.has(id)) { /* stale — already upgraded */ }
     // Skip wishlist items linked to a different source's media_item_id
     else if (id !== null && !sourceItemIds.has(id)) { /* belongs to another source */ }

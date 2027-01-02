@@ -42,9 +42,9 @@ export function PipelineDetailPopover({
       list = [...list].sort((a, b) => a.sub.localeCompare(b.sub))
     } else if (sortBy === 'year') {
       list = [...list].sort((a, b) => {
-        const ya = /\b(19|20)\d{2}\b/.exec(a.sub)?.[0] || '0'
-        const yb = /\b(19|20)\d{2}\b/.exec(b.sub)?.[0] || '0'
-        return yb.localeCompare(ya)
+        const ya = Number(/\b(19|20)\d{2}\b/.exec(a.sub)?.[0] || 0)
+        const yb = Number(/\b(19|20)\d{2}\b/.exec(b.sub)?.[0] || 0)
+        return yb - ya
       })
     }
     return list
@@ -102,8 +102,8 @@ export function PipelineDetailPopover({
     return () => document.removeEventListener('keydown', handler)
   }, [onClose])
 
-  const useVirtual = processed.length > 50
-  const displayRows = useVirtual ? processed : processed.slice(0, DETAIL_LIMIT)
+  const displayRows = processed.slice(0, DETAIL_LIMIT)
+  const useVirtual = displayRows.length > 50
 
   const renderRow = ({ index, style }: { index: number; style?: React.CSSProperties }) => {
     const row = displayRows[index]
@@ -187,14 +187,12 @@ export function PipelineDetailPopover({
             {renderRow}
           </VirtualList>
         ) : (
-          <>
-            {displayRows.map((_, i) => renderRow({ index: i }))}
-            {processed.length > DETAIL_LIMIT && (
-              <div className="px-3 py-1.5 text-caption text-muted-foreground">
-                Showing {DETAIL_LIMIT} of {fmt(processed.length)}.
-              </div>
-            )}
-          </>
+          displayRows.map((_, i) => renderRow({ index: i }))
+        )}
+        {processed.length > DETAIL_LIMIT && (
+          <div className="px-3 py-1.5 text-caption text-muted-foreground">
+            Showing {DETAIL_LIMIT} of {fmt(processed.length)}.
+          </div>
         )}
         {processed.length === 0 && (
           <div className="px-3 py-3 text-caption text-muted-foreground text-center">
@@ -208,10 +206,11 @@ export function PipelineDetailPopover({
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function WishlistAction({ item }: { item: Record<string, any> }) {
-  // Determine media type from item data
-  const isMusic = !!item.artist_name && !item.type
-  const isEpisode = item.type === 'episode'
-  const mediaType = isMusic ? 'album' as const : isEpisode ? 'episode' as const : 'movie' as const
+  // Determine media type from item data — prefer explicit type field
+  const mediaType = item.type === 'episode' ? 'episode' as const
+    : item.type === 'movie' ? 'movie' as const
+    : item.artist_name ? 'album' as const
+    : 'movie' as const
 
   return (
     <AddToWishlistButton

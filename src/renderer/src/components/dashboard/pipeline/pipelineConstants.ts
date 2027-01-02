@@ -1,6 +1,6 @@
 // Pipeline visualization constants
 
-export const UPGRADE_WINDOW_DAYS = 365
+export { UPGRADE_WINDOW_DAYS } from '../../../../../shared/pipelineConstants'
 export const DETAIL_LIMIT = 100
 
 export const TIER_ORDER = ['SD', '720p', '1080p', '4K']

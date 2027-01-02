@@ -28,9 +28,11 @@ interface PipelineCardProps {
   model?: PipelineModel | null
   /** Error from external data loading */
   error?: string | null
+  /** Reload callback for external data */
+  onReload?: () => void
 }
 
-export function PipelineCard({ sourceId, expanded = false, filter, model: externalModel, error: externalError }: PipelineCardProps) {
+export function PipelineCard({ sourceId, expanded = false, filter, model: externalModel, error: externalError, onReload }: PipelineCardProps) {
   // Only load data if no external model provided
   const ownData = usePipelineData(externalModel ? undefined : sourceId)
   const model = externalModel ?? ownData.model
@@ -100,7 +102,7 @@ export function PipelineCard({ sourceId, expanded = false, filter, model: extern
     return (
       <div className="flex flex-col items-center justify-center gap-2 py-4 text-caption" role="alert">
         <span className="text-muted-foreground">Couldn&apos;t load data: {error}</span>
-        <button onClick={() => { void ownData.reload() }} className="text-foreground underline underline-offset-2">
+        <button onClick={() => { void (onReload ?? ownData.reload)() }} className="text-foreground underline underline-offset-2">
           Try again
         </button>
       </div>

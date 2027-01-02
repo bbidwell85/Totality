@@ -5,6 +5,7 @@ import { validateInput, PositiveIntSchema, OptionalSourceIdSchema } from '../val
 import { z } from 'zod'
 import { safeSend } from './utils/safeSend'
 import { getWishlistCompletionService } from '../services/WishlistCompletionService'
+import { UPGRADE_WINDOW_DAYS } from '../../shared/pipelineConstants'
 
 /**
  * Register all quality analysis IPC handlers
@@ -217,7 +218,7 @@ export function registerQualityHandlers() {
     try {
       const validSourceId = sourceId != null ? validateInput(OptionalSourceIdSchema, sourceId, 'pipeline:getSnapshot') : undefined
       const db = getDatabase()
-      const UPGRADE_WINDOW_DAYS = 365
+      // UPGRADE_WINDOW_DAYS imported from shared/pipelineConstants
 
       // All queries run synchronously on the same better-sqlite3 connection — consistent snapshot
       const upgradeMovies = db.getMediaItems({ needsUpgrade: true, type: 'movie', sourceId: validSourceId })
